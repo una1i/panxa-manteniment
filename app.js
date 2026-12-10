@@ -15,6 +15,9 @@ const URG = ['Baixa', 'Normal', 'Alta', 'Urgent'];
 const URG_T = { Baixa: '', Normal: 't-warn', Alta: 't-or', Urgent: 't-red' };
 const EST = ['Pendent', 'En curs', 'Feta'];
 const EST_T = { Pendent: 't-ink', 'En curs': 't-info', Feta: 't-ok' };
+const PROJ_EST = ['No començat', 'Actiu', 'Acabat'];
+const PROJ_T = { 'No començat': 't-warn', Actiu: 't-ok', Acabat: 't-ink' };
+const projEst = p => PROJ_EST.includes(p?.estat) ? p.estat : 'Actiu';
 const COLLS = ['incidencies', 'proveidors', 'productes', 'preus', 'despeses', 'projectes', 'materials'];
 const LIBS = {
   pdf: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
@@ -738,7 +741,7 @@ function searchAll(q) {
     add('Productes', db.productes.filter(p => hit(q, p.nom, p.categoria)).map(p => { const b = pricesFor(p.id)[0]; return [p.nom, b ? `Millor preu ${eur(b.preu)} · ${provName(b.proveidorId)}` : p.categoria, 'producte-' + p.id]; }));
     add('Proveïdors', db.proveidors.filter(p => hit(q, p.nom, p.comercial, p.nif, p.ofereix)).map(p => [p.nom, [p.comercial, p.telefon].filter(Boolean).join(' · '), 'proveidor-' + p.id]));
     add('Despeses', db.despeses.filter(d => hit(q, d.concepte, d.numFactura, provName(d.proveidorId))).sort((a, b) => (b.data || '').localeCompare(a.data || '')).map(d => [`${provName(d.proveidorId) || d.concepte} · ${eur(d.total)}`, `${fmtDate(d.data)}${d.numFactura ? ' · Nº ' + d.numFactura : ''}`, 'despeses', q]));
-    add('Projectes', db.projectes.filter(p => hit(q, p.nom, p.notes)).map(p => [p.nom, p.estat || 'Actiu', 'projecte-' + p.id]));
+    add('Projectes', db.projectes.filter(p => hit(q, p.nom, p.notes)).map(p => [p.nom, projEst(p), 'projecte-' + p.id]));
   }
   add('Material', db.materials.filter(m => hit(q, prodName(m.producteId), m.zona, m.notes)).map(m => [prodName(m.producteId), `${fmtDate(m.data)} · ${fmtNum(m.quantitat)} ${PR(m.producteId)?.unitat || ''}`, 'material', q]));
   return g;
@@ -946,18 +949,24 @@ VIEWS.despeses = () => {
 
 /* ---------- PROJECTES ---------- */
 VIEWS.projectes = () => {
-  const list = [...db.projectes].sort((a, b) => (a.estat === 'Acabat') - (b.estat === 'Acabat') || a.nom.localeCompare(b.nom, 'ca'));
+  const f = state.projF || 'tots';
+  const all = [...db.projectes].sort((a, b) => a.nom.localeCompare(b.nom, 'ca'));
+  const cnt = e => all.filter(p => projEst(p) === e).length;
   const noProj = db.despeses.filter(d => !d.projecteId);
-  return `${ph('Projectes', 'Separa les despeses per projectes (una sala, una reforma, el manteniment ordinari) i controla el pressupost de cadascun.', `<button class="btn or keep" data-act="new-proj">${ic('plus')}Projecte</button>`)}
-    ${!list.length ? emptyBox('Cap projecte encara', 'Crea un projecte i després assigna-hi les factures.', `<button class="btn or" data-act="new-proj">${ic('plus')}Projecte</button>`) : `
-    <div class="projs">${list.map(p => {
-      const ds = db.despeses.filter(d => d.projecteId === p.id), g = sum(ds, d => d.total), b = num(p.pressupost);
-      return `<div class="proj" style="--pc:${esc(p.color || '#FF6A13')}" data-h="projecte-${p.id}">
-        <div class="rw"><span class="tape ${p.estat === 'Acabat' ? 't-ink' : 't-ok'}">${esc(p.estat || 'Actiu')}</span><span class="tiny">${pl(ds.length, 'factura', 'factures')}</span></div>
-        <div class="n">${esc(p.nom)}</div>
-        <div class="rw"><b style="font:700 22px var(--cond)">${eur(g)}</b><span class="muted small">${b ? 'de ' + eur(b) : 'sense pressupost'}</span></div>
-        ${b ? progressHTML(g / b) : ''}</div>`;
-    }).join('')}</div>`}
+  const card = p => {
+    const ds = db.despeses.filter(d => d.projecteId === p.id), g = sum(ds, d => d.total), b = num(p.pressupost);
+    return `<div class="proj" style="--pc:${esc(p.color || '#FF6A13')}" data-h="projecte-${p.id}">
+      <div class="rw"><span class="tape ${PROJ_T[projEst(p)]}">${esc(projEst(p))}</span><span class="tiny">${pl(ds.length, 'factura', 'factures')}</span></div>
+      <div class="n">${esc(p.nom)}</div>
+      <div class="rw"><b style="font-weight:800;font-size:20px">${eur(g)}</b><span class="muted small">${b ? 'de ' + eur(b) : 'sense pressupost'}</span></div>
+      ${b ? progressHTML(g / b) : ''}</div>`;
+  };
+  const groups = [['Actiu', 'Actius'], ['No començat', 'No començats'], ['Acabat', 'Acabats']].filter(([e]) => f === 'tots' || f === e);
+  const segB = (k, l, n) => `<button class="${f === k ? 'on' : ''}" data-act="proj-f" data-v="${k}">${l}<span class="n">${n}</span></button>`;
+  return `${ph('Projectes', 'Separa les despeses per projectes (una sala, una reforma, el manteniment ordinari) i controla el pressupost i l\'estat de cadascun.', `<button class="btn or keep" data-act="new-proj">${ic('plus')}Projecte</button>`)}
+    ${!all.length ? emptyBox('Cap projecte encara', 'Crea un projecte i després assigna-hi les factures.', `<button class="btn or" data-act="new-proj">${ic('plus')}Projecte</button>`) : `
+    <div class="seg">${segB('tots', 'Tots', all.length)}${segB('Actiu', 'Actius', cnt('Actiu'))}${segB('No començat', 'No començats', cnt('No començat'))}${segB('Acabat', 'Acabats', cnt('Acabat'))}</div>
+    ${groups.map(([e, t]) => { const ps = all.filter(p => projEst(p) === e); return ps.length ? `<section class="sec" style="margin-top:18px"><div class="sec-h"><h2>${t}</h2></div><div class="projs">${ps.map(card).join('')}</div></section>` : (f === e ? emptyBox(`Cap projecte ${t.toLowerCase()}`, '') : ''); }).join('')}`}
     ${noProj.length ? `<p class="small muted" style="margin-top:16px">${pl(noProj.length, 'despesa', 'despeses')} sense projecte (${eur(sum(noProj, d => d.total))}). <button class="btn ghost sm" data-act="noproj">Veure-les</button></p>` : ''}`;
 };
 VIEWS.projecte = () => {
@@ -968,7 +977,8 @@ VIEWS.projecte = () => {
   const mats = db.materials.filter(m => m.projecteId === p.id);
   return `${back('projectes', 'Projectes')}
     ${ph(`<span class="dotc" style="width:16px;height:16px;background:${esc(p.color || '#FF6A13')}"></span>${esc(p.nom)}`, esc(p.notes || ''), `${btn('edit-proj', 'Editar', 'line', 'edit', `data-id="${p.id}"`)}<button class="btn or keep" data-act="new-despesa" data-proj="${p.id}">${ic('plus')}Factura</button>`)}
-    <div class="stats s3">${stat('Gastat', eur(g), pl(ds.length, 'factura', 'factures'), true)}${stat('Pressupost', b ? eur(b) : '—', b ? (g <= b ? 'Queden ' + eur(b - g) : `<span class="up">Excés de ${eur(g - b)}</span>`) : '')}${stat('Estat', esc(p.estat || 'Actiu'))}</div>
+    <div class="stats s3">${stat('Gastat', eur(g), pl(ds.length, 'factura', 'factures'), true)}${stat('Pressupost', b ? eur(b) : '—', b ? (g <= b ? 'Queden ' + eur(b - g) : `<span class="up">Excés de ${eur(g - b)}</span>`) : '')}${stat('Estat', esc(projEst(p)), p.inici ? 'Inici ' + fmtDate(p.inici) : '')}</div>
+    <div class="seg" style="margin-top:14px" role="group" aria-label="Canviar l'estat del projecte">${PROJ_EST.map(e => `<button class="${projEst(p) === e ? 'on' : ''}" data-act="proj-estat" data-id="${p.id}" data-v="${e}">${e}</button>`).join('')}</div>
     ${b ? `<div style="margin-top:12px">${progressHTML(g / b)}<p class="tiny" style="margin:6px 0 0">${Math.round(g / b * 100)}% del pressupost gastat</p></div>` : ''}
     ${byCat.length ? `<section class="sec"><h2>Per categoria</h2><div class="sheet pad">${bars(byCat)}</div></section>` : ''}
     <section class="sec"><h2>Factures</h2>${despesesTable(ds, { empty: 'Assigna factures a aquest projecte des del formulari de la factura.' })}</section>
@@ -1110,6 +1120,8 @@ const ACTIONS = {
   'new-proj': () => formProjecte(),
   'edit-proj': (b, id) => formProjecte(id),
   'del-proj': (b, id) => deleteProjecte(id),
+  'proj-f': b => { state.projF = b.dataset.v; render(); },
+  'proj-estat': (b, id) => { const p = PJ(id); if (!p || projEst(p) === b.dataset.v) return; p.estat = b.dataset.v; if (p.estat === 'Actiu' && !p.inici) p.inici = today(); if (p.estat === 'Acabat') p.final = today(); put('projectes', p); render(); toast(`Projecte: ${p.estat}`); },
   'new-mat': b => formMaterial(null, { projecteId: b.dataset.proj || '', incidenciaId: b.dataset.inc || '' }),
   'edit-mat': (b, id) => formMaterial(id),
   'del-mat': (b, id) => removeWithUndo('materials', id, 'Material esborrat'),
@@ -1403,7 +1415,7 @@ function formProjecte(id) {
     fields: [
       { k: 'nom', l: 'Nom del projecte', req: true, ph: 'Ex.: Sala de festes' },
       { k: 'pressupost', l: 'Pressupost (€)', t: 'number', half: true, hint: 'Opcional' },
-      { k: 'estat', l: 'Estat', t: 'select', half: true, opts: () => ['Actiu', 'Acabat'], def: () => 'Actiu' },
+      { k: 'estat', l: 'Estat', t: 'select', half: true, opts: () => PROJ_EST, def: () => 'No començat' },
       { k: 'color', l: 'Color', t: 'select', half: true, opts: () => COLORS.map((c, i) => [c, COLOR_NAMES[i]]) },
       { k: 'inici', l: "Data d'inici", t: 'date', half: true },
       { k: 'notes', l: 'Descripció', t: 'textarea' }
