@@ -500,19 +500,20 @@ function route() {
 function renderChrome() {
   const fab = $('#fab');
   document.body.classList.toggle('nosession', !session);
-  if (!session) { $('#side').innerHTML = ''; $('#topbar').innerHTML = ''; $('#tabbar').innerHTML = ''; fab.hidden = true; return; }
+  if (!session) { $('#tabbar').innerHTML = ''; fab.hidden = true; return; }
   const nav = isAdmin() ? NAV_ADMIN : NAV_WORKER;
   const cur = NAV_OF[state.view] || state.view;
   const open = openInc().length;
   const count = k => k === 'incidencies' && open ? `<span class="count">${open}</span>` : '';
-  const who = `<div class="avatar">${esc(initials(me()))}</div>`;
-  $('#side').innerHTML = `
-    <a class="brand" href="#inici"><div class="brand-mark">LP</div><div><div class="brand-name">La Panxa del Bou</div><div class="brand-sub">Manteniment</div></div></a>
-    <nav class="side-nav">${nav.map(([k, l, i]) => `<a href="#${k}" class="${cur === k ? 'active' : ''}">${ic(i)}<span>${l}</span>${count(k)}</a>`).join('')}
-      <div class="sep"></div><a href="#config" class="${cur === 'config' ? 'active' : ''}">${ic('gear')}<span>Configuració</span></a></nav>
-    <div class="side-foot"><div class="who">${who}<div><b>${esc(me())}</b><span>${isAdmin() ? 'Responsable' : 'Equip'}</span></div></div><button class="sync" data-act="sync-now"></button></div>`;
-  $('#topbar').innerHTML = `<a class="brand" href="#inici"><div class="brand-mark">LP</div><div><div class="brand-name">La Panxa del Bou</div><div class="brand-sub">Manteniment</div></div></a>
-    <div class="r"><button class="sync" data-label="no" data-act="sync-now" aria-label="Estat de la sincronització"></button><a href="#config" class="avatar" aria-label="El meu perfil">${esc(initials(me()))}</a></div>`;
+  const tb = $('#topbar');
+  if (!tb.dataset.built) {
+    tb.dataset.built = '1';
+    tb.innerHTML = `<div class="in"><a class="brand" href="#inici"><img class="brand-x" src="img/logo-pxb-blanc.png" alt="PXB"><div><div class="brand-name">Manteniment</div><div class="brand-sub">La Panxa del Bou</div></div></a>
+      <div class="srch"><label class="sbox">${ic('search')}<input id="gsearch" type="search" placeholder="Busca a tota la web…" autocomplete="off" aria-label="Cercar a tota la web"></label><div class="res" id="gres" hidden></div></div>
+      <div class="tb-r"><button class="sync" data-act="sync-now" aria-label="Estat de la sincronització"></button><a href="#config" class="avatar" id="tbAvatar" aria-label="El meu perfil"></a></div></div>`;
+    bindSearch();
+  }
+  $('#tbAvatar').textContent = initials(me());
   const tabs = isAdmin() ? TAB_ADMIN : TAB_WORKER;
   const all = Object.fromEntries(nav.map(n => [n[0], n]));
   $('#tabbar').innerHTML = tabs.map(k => { const [, l, i] = all[k]; return `<a href="#${k}" class="${cur === k ? 'active' : ''}">${ic(i)}<span>${l}</span>${count(k)}</a>`; }).join('') +
@@ -556,7 +557,7 @@ function colchart(list, nowIdx = -1) {
 const progressHTML = r => `<div class="progress ${r > 1 ? 'bad' : r >= 0.9 ? 'warn' : ''}"><div style="width:${Math.min(100, r * 100).toFixed(1)}%"></div></div>`;
 const payTape = d => `<button class="tape ${d.pagat ? 't-ok' : 't-bad'}" data-act="pay" data-id="${d.id}" title="Canviar estat">${d.pagat ? 'Pagada' : 'Pendent'}</button>`;
 const clipBtn = d => (d.fitxers || []).length ? `<button class="ibtn" data-act="file" data-fid="${d.fitxers[0].id}" title="Veure factura" aria-label="Veure factura">${ic('clip')}</button>` : '<span class="tape t-warn">Sense adjunt</span>';
-const stat = (l, n, h = '', hot = false) => `<div class="stat ${hot ? 'hot' : ''}"><div class="stat-l">${l}</div><div class="stat-n">${n}</div>${h ? `<div class="stat-h">${h}</div>` : ''}</div>`;
+const stat = (l, n, h = '', hot = false, icon = '') => `<div class="stat ${hot ? 'hot' : ''}"><div class="stat-l">${icon ? ic(icon) : ''}${l}</div><div class="stat-n">${n}</div>${h ? `<div class="stat-h">${h}</div>` : ''}</div>`;
 const alertsHTML = al => al.length
   ? `<div class="alerts sheet">${al.slice(0, 8).map((a, i) => `<button class="alert ${a.lvl}" data-act="alert" data-i="${i}"><span class="ai">${ic(a.lvl === 'info' ? 'next' : a.lvl === 'ok' ? 'check' : 'alert')}</span><span><b>${a.t}</b><span class="x">${a.x}</span></span>${ic('next')}</button>`).join('')}</div>`
   : `<div class="alerts sheet"><div class="alert ok" style="cursor:default"><span class="ai">${ic('check')}</span><span><b>Tot en ordre</b><span class="x">No hi ha res a revisar ara mateix.</span></span><span></span></div></div>`;
@@ -597,7 +598,7 @@ const invite = { url: urlParams.get('s') || '', code: urlParams.get('c') || '' }
 if (invite.url) history.replaceState(null, '', location.pathname + location.hash);
 function viewConnect() {
   return `<div class="connect">
-    <div class="hero"><div class="brand-mark">LP</div><div><h1>Manteniment</h1><div class="muted">La Panxa del Bou</div></div></div>
+    <img class="hero-logo" src="img/logo-manteniment.png" alt="PXB Manteniment · La Panxa del Bou">
     <form class="sheet" id="connectForm" novalidate>
       <h2>${invite.url ? "T'han convidat a l'equip" : "Entra amb l'equip"}</h2>
       <p class="muted small" style="margin-top:-4px">Totes les dades es guarden al full de Google del rocòdrom, i tothom veu el mateix.</p>
@@ -669,15 +670,23 @@ async function migrateLocal(local) {
 /* ---------- INICI ---------- */
 VIEWS.inici = () => {
   lastAlerts = analysis();
-  const open = sortInc(openInc());
+  const open = sortInc(openInc()), top = open[0];
+  const now = new Date(), mes = MONTHS_LONG[now.getMonth()];
+  const hello = sub => `<section class="hello"><p class="ey">Manteniment de La Panxa del Bou</p><h1>Hola, ${esc(me())}!</h1><p class="sub2">${sub}</p></section>`;
+  const reco = `<div class="reco"><p class="k">${top ? 'Ara mateix' : 'Tot en ordre'}</p>
+    ${top ? `<a class="rt" href="#incidencia-${top.id}"><span class="plate ${esc(top.urgencia || 'Normal')}">${ic('alert')}</span><div><h2>${esc(top.titol)}</h2><p>${[top.urgencia, top.zona, top.assignat ? 'Per a ' + top.assignat : 'Sense assignar', ago(top.creat)].filter(Boolean).map(esc).join(' · ')}</p></div></a>
+      ${open.length > 1 ? `<a class="more" href="#incidencies">Veure les ${open.length} incidències obertes</a>` : ''}
+      <a class="cta" href="#incidencia-${top.id}">${ic('wrench')}Anar a la incidència</a>`
+    : `<div class="rt"><span class="plate ok">${ic('check')}</span><div><h2>Cap incidència oberta</h2><p>Si veus alguna cosa trencada, avisa-ho aquí.</p></div></div>
+      <button class="cta" data-act="new-inc">${ic('alert')}Avisar incidència</button>`}</div>`;
+  const qb = (act, icon, t, main = false, h = '') => `<button class="${main ? 'main' : ''}" data-act="${act}" ${h ? `data-h="${h}"` : ''}><span class="qi">${ic(icon)}</span><span><b>${t}</b><span></span></span></button>`;
   if (!isAdmin()) {
     const mine = open.filter(i => i.assignat === me());
-    return `${ph(`Hola, ${esc(me())}`, 'Què cal fer avui al rocòdrom?')}
-      <div class="quick">
-        <button class="main" data-act="new-inc"><span class="qi">${ic('alert')}</span><span><b>Avisar incidència</b><span>Avaria o feina pendent</span></span></button>
-        <button data-act="new-mat"><span class="qi">${ic('box')}</span><span><b>Apuntar material</b><span>Què has gastat i on</span></span></button>
-        <button data-act="new-despesa"><span class="qi">${ic('receipt')}</span><span><b>Pujar factura</b><span>Foto o PDF del tiquet</span></span></button>
-      </div>
+    return `${hello('Què cal fer avui al rocòdrom?')}
+      <div class="home"><div>
+        <div class="stats">${stat('Obertes', open.length, 'incidències al rocòdrom', true, 'alert')}${stat('Per a tu', mine.length, 'assignades a tu', false, 'user')}</div>
+        <div class="quick" style="grid-template-columns:repeat(3,minmax(0,1fr))">${qb('new-inc', 'alert', 'Avisar incidència', true)}${qb('new-mat', 'box', 'Apuntar material')}${qb('new-despesa', 'receipt', 'Pujar factura')}</div>
+      </div>${reco}</div>
       ${mine.length ? `<section class="sec"><div class="sec-h"><h2>Assignades a tu</h2></div>${incRows(mine)}</section>` : ''}
       <section class="sec"><div class="sec-h"><h2>Incidències obertes</h2><a href="#incidencies">Totes</a></div>${incRows(open.slice(0, 8))}</section>`;
   }
@@ -686,32 +695,27 @@ VIEWS.inici = () => {
   const diff = prevM > 0 ? (curM - prevM) / prevM * 100 : null;
   const pend = db.despeses.filter(d => !d.pagat);
   const star = generalStar();
-  const quick = `<div class="quick">
-    <button class="main" data-act="new-despesa"><span class="qi">${ic('receipt')}</span><span><b>Nova factura</b><span>Foto o PDF, es llegeix sola</span></span></button>
-    <button data-act="new-inc"><span class="qi">${ic('alert')}</span><span><b>Incidència</b><span>Avaria o feina pendent</span></span></button>
-    <button data-act="new-preu"><span class="qi">${ic('tag')}</span><span><b>Nou preu</b><span>Pressupost d'un comercial</span></span></button>
-    <button data-act="go" data-h="comparar"><span class="qi">${ic('cmp')}</span><span><b>Comparar</b><span>Proveïdors cara a cara</span></span></button>
-  </div>`;
-  if (empty) return `${ph('Manteniment', 'La Panxa del Bou')}${quick}
+  const quick = `<div class="quick">${qb('new-despesa', 'receipt', 'Nova factura', true)}${qb('new-inc', 'alert', 'Incidència')}${qb('new-preu', 'tag', 'Nou preu')}${qb('go', 'cmp', 'Comparar', false, 'comparar')}</div>`;
+  const sub = `${mes[0].toUpperCase() + mes.slice(1)} ${now.getFullYear()} · ${pl(open.length, 'incidència oberta', 'incidències obertes')}`;
+  if (empty) return `${hello(sub)}${quick}
     <section class="sec"><h2>Comença en 3 passos</h2><div class="steps">
       <div class="step"><div class="n">1</div><h3>L'equip</h3><p>A Configuració, posa els noms de l'equip i les zones del rocòdrom, i envia'ls l'enllaç per entrar.</p><a class="btn line sm" href="#config">Configuració</a></div>
       <div class="step"><div class="n">2</div><h3>Proveïdors i preus</h3><p>Apunta el que et dona cada comercial per al mateix producte i la web els compara.</p><button class="btn line sm" data-act="new-preu">${ic('plus')}Preu</button></div>
       <div class="step"><div class="n">3</div><h3>Factures</h3><p>Puja la foto o el PDF: llegeix data, total, IVA i número sola.</p><button class="btn or sm" data-act="new-despesa">${ic('plus')}Factura</button></div>
     </div></section>`;
   const recent = [...db.despeses].sort((a, b) => (b.data || '').localeCompare(a.data || '')).slice(0, 5);
-  return `${ph('Manteniment', `${MONTHS_LONG[new Date().getMonth()][0].toUpperCase() + MONTHS_LONG[new Date().getMonth()].slice(1)} ${new Date().getFullYear()} · ${pl(open.length, 'incidència oberta', 'incidències obertes')}`)}
-    ${quick}
-    <div class="stats">
-      ${stat('Aquest mes', eur(curM), diff == null ? 'sense dades del mes anterior' : `<span class="${diff > 0 ? 'up' : 'down'}">${pctTxt(diff)}</span> vs mes anterior`, true)}
-      ${stat('Aquest trimestre', eur(spentIn(periodRange(curPeriod('trimestre')))))}
-      ${stat('Aquest any', eur(spentIn(periodRange(curPeriod('any')))))}
-      ${stat('Pendent de pagar', eur(sum(pend, d => d.total)), pl(pend.length, 'factura', 'factures'))}
-    </div>
-    <div class="cols-2">
-      <div>
-        <section class="sec"><div class="sec-h"><h2>Incidències obertes</h2><a href="#incidencies">Totes</a></div>${incRows(open.slice(0, 5))}</section>
-        <section class="sec"><div class="sec-h"><h2>Anàlisi automàtic</h2></div>${alertsHTML(lastAlerts)}</section>
+  return `${hello(sub)}
+    <div class="home"><div>
+      <div class="stats">
+        ${stat('Aquest mes', eur(curM), diff == null ? 'sense dades del mes anterior' : `<span class="${diff > 0 ? 'up' : 'down'}">${pctTxt(diff)}</span> vs mes anterior`, true, 'receipt')}
+        ${stat('Pendent de pagar', eur(sum(pend, d => d.total)), pl(pend.length, 'factura', 'factures'), false, 'clip')}
+        ${stat('Aquest trimestre', eur(spentIn(periodRange(curPeriod('trimestre')))), '', false, 'chart')}
+        ${stat('Aquest any', eur(spentIn(periodRange(curPeriod('any')))), '', false, 'chart')}
       </div>
+      ${quick}
+    </div>${reco}</div>
+    <div class="cols-2">
+      <section class="sec"><div class="sec-h"><h2>Anàlisi automàtic</h2></div>${alertsHTML(lastAlerts)}</section>
       <div>
         <section class="sec"><div class="sec-h"><h2>Proveïdor estrella</h2><a href="#proveidors">Rànquing</a></div>
           ${star ? `<div class="star-band"><div class="star-badge">${ic('star', 'fill')}</div><div><div class="k">${star.manual ? 'Escollit per tu' : 'Automàtic: més productes al millor preu'}</div><div class="n">${esc(provName(star.id))}</div></div></div>`
@@ -723,6 +727,41 @@ VIEWS.inici = () => {
       </div>
     </div>`;
 };
+
+/* ---------- CERCADOR GLOBAL ---------- */
+function searchAll(q) {
+  q = norm(q); if (q.length < 2) return null;
+  const g = [];
+  const add = (title, items) => { if (items.length) g.push([title, items.slice(0, 5)]); };
+  add('Incidències', db.incidencies.filter(i => hit(q, i.titol, i.zona, i.descripcio, i.assignat)).map(i => [i.titol, [i.estat, i.zona].filter(Boolean).join(' · '), 'incidencia-' + i.id]));
+  if (isAdmin()) {
+    add('Productes', db.productes.filter(p => hit(q, p.nom, p.categoria)).map(p => { const b = pricesFor(p.id)[0]; return [p.nom, b ? `Millor preu ${eur(b.preu)} · ${provName(b.proveidorId)}` : p.categoria, 'producte-' + p.id]; }));
+    add('Proveïdors', db.proveidors.filter(p => hit(q, p.nom, p.comercial, p.nif, p.ofereix)).map(p => [p.nom, [p.comercial, p.telefon].filter(Boolean).join(' · '), 'proveidor-' + p.id]));
+    add('Despeses', db.despeses.filter(d => hit(q, d.concepte, d.numFactura, provName(d.proveidorId))).sort((a, b) => (b.data || '').localeCompare(a.data || '')).map(d => [`${provName(d.proveidorId) || d.concepte} · ${eur(d.total)}`, `${fmtDate(d.data)}${d.numFactura ? ' · Nº ' + d.numFactura : ''}`, 'despeses', q]));
+    add('Projectes', db.projectes.filter(p => hit(q, p.nom, p.notes)).map(p => [p.nom, p.estat || 'Actiu', 'projecte-' + p.id]));
+  }
+  add('Material', db.materials.filter(m => hit(q, prodName(m.producteId), m.zona, m.notes)).map(m => [prodName(m.producteId), `${fmtDate(m.data)} · ${fmtNum(m.quantitat)} ${PR(m.producteId)?.unitat || ''}`, 'material', q]));
+  return g;
+}
+function bindSearch() {
+  const inp = $('#gsearch'), res = $('#gres');
+  const mark = (t, q) => { const s = esc(t), i = norm(t).indexOf(q); return i < 0 ? s : esc(t.slice(0, i)) + '<mark>' + esc(t.slice(i, i + q.length)) + '</mark>' + esc(t.slice(i + q.length)); };
+  const show = () => {
+    const q = norm(inp.value), g = searchAll(q);
+    if (!g) { res.hidden = true; return; }
+    res.innerHTML = g.length ? g.map(([t, items]) => `<h4>${t}</h4>${items.map(([a, b, h, qq]) => `<button data-gh="${esc(h)}" ${qq ? `data-gq="${esc(qq)}"` : ''}><b>${mark(a, q)}</b>${b ? `<small>${esc(b)}</small>` : ''}</button>`).join('')}`).join('') : '<div class="none">No he trobat res.</div>';
+    res.hidden = false;
+  };
+  inp.addEventListener('input', show);
+  inp.addEventListener('focus', show);
+  inp.addEventListener('keydown', e => { if (e.key === 'Escape') { inp.value = ''; res.hidden = true; inp.blur(); } if (e.key === 'Enter') { const f = $('button', res); if (f) f.click(); } });
+  res.addEventListener('click', e => {
+    const b = e.target.closest('[data-gh]'); if (!b) return;
+    const h = b.dataset.gh; if (b.dataset.gq) state.q[h] = b.dataset.gq;
+    inp.value = ''; res.hidden = true; inp.blur(); go(h);
+  });
+  document.addEventListener('click', e => { if (!e.target.closest('.srch')) res.hidden = true; });
+}
 
 /* ---------- INCIDÈNCIES ---------- */
 VIEWS.incidencies = () => {
