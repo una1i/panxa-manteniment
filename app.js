@@ -18,6 +18,13 @@ const EST_T = { Pendent: 't-ink', 'En curs': 't-info', Feta: 't-ok' };
 const PROJ_EST = ['No començat', 'Actiu', 'Acabat'];
 const PROJ_T = { 'No començat': 't-warn', Actiu: 't-ok', Acabat: 't-ink' };
 const projEst = p => PROJ_EST.includes(p?.estat) ? p.estat : 'Actiu';
+const CAND_EST = ['Pendent de contactar', 'Contactat', 'Pressupost demanat', 'Pressupost rebut', 'Descartat'];
+const CAND_T = { 'Pendent de contactar': 't-warn', Contactat: 't-info', 'Pressupost demanat': 't-info', 'Pressupost rebut': 't-ok', Descartat: '' };
+const CAND_GRUPS = ['Electricitat, il·luminació i fontaneria', 'Ferreteria i obra', 'Fusta i pintura', 'Altres'];
+const CAND_CHECK = [['comptes', "He parlat amb qui porta els comptes d'empresa"], ['pressupost', "M'han fet un pressupost d'una compra real"], ['comercial', "M'assignen un comercial de referència"], ['tarifa', 'Sé quina tarifa tindríem com a empresa'], ['lliuraments', 'Sé com funcionen els lliuraments'], ['devolucions', 'Sé com funcionen les devolucions']];
+const isOficial = p => !p?.estat || p.estat === 'Oficial';
+const candidats = () => db.proveidors.filter(p => !isOficial(p));
+const checkCount = p => CAND_CHECK.filter(([k]) => p.check && p.check[k]).length;
 const COLLS = ['incidencies', 'proveidors', 'productes', 'preus', 'despeses', 'projectes', 'materials'];
 const LIBS = {
   pdf: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
@@ -74,6 +81,7 @@ const b64ToBlob = (b64, type) => { const bin = atob(b64); const u = new Uint8Arr
 
 /* ================= ICONES ================= */
 const IC = {
+  phone: '<path d="M5 3.5h3.5l2 5-2.6 1.6a11 11 0 0 0 6 6l1.6-2.6 5 2v3.5a2 2 0 0 1-2 2A17 17 0 0 1 3 5.5a2 2 0 0 1 2-2z"/>',
   home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',
   alert: '<path d="M12 3.5l9.5 16.5h-19z"/><path d="M12 10v4.5M12 17.3v.2"/>',
   tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="7.5" r="1.3"/>',
@@ -385,7 +393,7 @@ function trendFor(prodId, provId) {
 }
 function provStats() {
   const s = {};
-  db.proveidors.forEach(p => { s[p.id] = { id: p.id, productes: 0, wins: 0, stars: 0, diffs: [], gastat: 0, factures: 0, pendent: 0 }; });
+  db.proveidors.filter(isOficial).forEach(p => { s[p.id] = { id: p.id, productes: 0, wins: 0, stars: 0, diffs: [], gastat: 0, factures: 0, pendent: 0 }; });
   db.productes.forEach(pr => {
     const ps = pricesFor(pr.id); const best = ps[0]?.preu || 0;
     ps.forEach((o, i) => {
@@ -468,6 +476,8 @@ function analysis() {
   let prev = 0; for (let i = 1; i <= 3; i++) prev += spentIn(periodRange(shiftPeriod(curPeriod('mes'), -i)));
   const avg = prev / 3;
   if (avg > 0 && curM > avg * 1.5) out.push({ lvl: 'warn', t: `Aquest mes portes ${eur(curM)}`, x: `Un ${Math.round((curM / avg - 1) * 100)}% més que la mitjana dels 3 últims mesos.`, h: 'informes' });
+  const cands = candidats().filter(p => p.estat === 'Pendent de contactar');
+  if (cands.length) out.push({ lvl: 'info', t: `${pl(cands.length, 'proveïdor pendent', 'proveïdors pendents')} de contactar`, x: cands.slice(0, 3).map(p => esc(p.nom)).join(' · '), h: 'pendents' });
   const single = db.productes.filter(pr => pricesFor(pr.id).length === 1);
   if (single.length) out.push({ lvl: 'info', t: `${pl(single.length, 'producte', 'productes')} amb un sol proveïdor`, x: 'Demana un altre pressupost per poder comparar.', h: 'preus' });
   return out;
@@ -481,12 +491,12 @@ const state = {
   inc: { estat: 'obertes', zona: '', meves: false },
   cmp: [], per: curPeriod('mes')
 };
-const NAV_ADMIN = [['inici', 'Inici', 'home'], ['incidencies', 'Incidències', 'alert'], ['preus', 'Preus', 'tag'], ['proveidors', 'Proveïdors', 'truck'], ['despeses', 'Despeses', 'receipt'], ['projectes', 'Projectes', 'folder'], ['material', 'Material', 'box'], ['informes', 'Informes', 'chart']];
+const NAV_ADMIN = [['inici', 'Inici', 'home'], ['incidencies', 'Incidències', 'alert'], ['preus', 'Preus', 'tag'], ['proveidors', 'Proveïdors', 'truck'], ['pendents', 'Pendents de contactar', 'phone'], ['despeses', 'Despeses', 'receipt'], ['projectes', 'Projectes', 'folder'], ['material', 'Material', 'box'], ['informes', 'Informes', 'chart']];
 const NAV_WORKER = [['inici', 'Inici', 'home'], ['incidencies', 'Incidències', 'alert'], ['material', 'Material', 'box']];
 const TAB_ADMIN = ['inici', 'incidencies', 'preus', 'despeses'];
 const TAB_WORKER = ['inici', 'incidencies', 'material'];
 const WORKER_VIEWS = ['inici', 'incidencies', 'incidencia', 'material', 'mes', 'config'];
-const NAV_OF = { producte: 'preus', proveidor: 'proveidors', comparar: 'proveidors', projecte: 'projectes', incidencia: 'incidencies' };
+const NAV_OF = { candidat: 'pendents', producte: 'preus', proveidor: 'proveidors', comparar: 'proveidors', projecte: 'projectes', incidencia: 'incidencies' };
 const allowed = v => isAdmin() || WORKER_VIEWS.includes(v);
 
 const go = h => { if (location.hash === '#' + h) route(); else location.hash = h; };
@@ -739,7 +749,7 @@ function searchAll(q) {
   add('Incidències', db.incidencies.filter(i => hit(q, i.titol, i.zona, i.descripcio, i.assignat)).map(i => [i.titol, [i.estat, i.zona].filter(Boolean).join(' · '), 'incidencia-' + i.id]));
   if (isAdmin()) {
     add('Productes', db.productes.filter(p => hit(q, p.nom, p.categoria)).map(p => { const b = pricesFor(p.id)[0]; return [p.nom, b ? `Millor preu ${eur(b.preu)} · ${provName(b.proveidorId)}` : p.categoria, 'producte-' + p.id]; }));
-    add('Proveïdors', db.proveidors.filter(p => hit(q, p.nom, p.comercial, p.nif, p.ofereix)).map(p => [p.nom, [p.comercial, p.telefon].filter(Boolean).join(' · '), 'proveidor-' + p.id]));
+    add('Proveïdors', db.proveidors.filter(p => hit(q, p.nom, p.comercial, p.nif, p.ofereix, p.grup)).map(p => [p.nom, [isOficial(p) ? '' : p.estat, p.comercial, p.telefon].filter(Boolean).join(' · '), (isOficial(p) ? 'proveidor-' : 'candidat-') + p.id]));
     add('Despeses', db.despeses.filter(d => hit(q, d.concepte, d.numFactura, provName(d.proveidorId))).sort((a, b) => (b.data || '').localeCompare(a.data || '')).map(d => [`${provName(d.proveidorId) || d.concepte} · ${eur(d.total)}`, `${fmtDate(d.data)}${d.numFactura ? ' · Nº ' + d.numFactura : ''}`, 'despeses', q]));
     add('Projectes', db.projectes.filter(p => hit(q, p.nom, p.notes)).map(p => [p.nom, projEst(p), 'projecte-' + p.id]));
   }
@@ -839,7 +849,7 @@ VIEWS.producte = () => {
       <thead><tr><th>Proveïdor</th><th class="num">Preu</th><th>Comparat amb el millor</th><th>Tendència</th><th>Data</th><th></th></tr></thead>
       <tbody>${ps.map((o, i) => {
         const d = best.preu > 0 ? (o.preu - best.preu) / best.preu * 100 : 0, t = trendFor(p.id, o.proveidorId), on = st && st.manual && st.id === o.proveidorId;
-        return `<tr><td class="first"><a href="#proveidor-${o.proveidorId}">${esc(provName(o.proveidorId))}</a></td>
+        return `<tr><td class="first"><a href="#${isOficial(P(o.proveidorId)) ? 'proveidor' : 'candidat'}-${o.proveidorId}">${esc(provName(o.proveidorId))}</a>${isOficial(P(o.proveidorId)) ? '' : ' <span class="tape t-warn">candidat</span>'}</td>
           <td class="num ${i === 0 && ps.length > 1 ? 'best' : ''}" data-l="Preu"><b>${eur(o.preu)}</b></td>
           <td data-l="Comparat">${i === 0 ? (ps.length > 1 ? '<span class="tape t-ok">Millor preu</span>' : '<span class="tape">Únic</span>') : `<span class="tape t-bad">${pctTxt(d)} · ${eur(o.preu - best.preu)}</span>`}</td>
           <td data-l="Tendència">${t == null ? '<span class="s">—</span>' : `<span class="${t > 0 ? 'up' : t < 0 ? 'down' : ''}">${t > 0 ? '▲' : t < 0 ? '▼' : '='} ${pctTxt(t)}</span>`}</td>
@@ -858,7 +868,8 @@ VIEWS.producte = () => {
 VIEWS.proveidors = () => {
   const q = qOf(), stats = provStats(), gs = generalStar();
   const rows = stats.filter(s => { const p = P(s.id); return hit(q, p.nom, p.comercial, p.ofereix, p.nif); });
-  const body = !db.proveidors.length ? emptyBox('Cap proveïdor encara', 'Afegeix les empreses i comercials amb qui treballes.', `<button class="btn or" data-act="new-prov">${ic('plus')}Proveïdor</button>`)
+  const nc = candidats().filter(p => p.estat !== 'Descartat').length;
+  const body = !db.proveidors.filter(isOficial).length ? emptyBox('Cap proveïdor oficial encara', 'Afegeix les empreses i comercials amb qui treballes.', `<button class="btn or" data-act="new-prov">${ic('plus')}Proveïdor</button>`)
     : !rows.length ? emptyBox('Sense resultats', 'Prova amb una altra cerca.')
     : `<div class="tbl cards"><table><thead><tr><th>Proveïdor</th><th class="num">Productes</th><th class="num">Millor preu a</th><th class="num">Diferència mitjana</th><th class="num">Gastat</th><th>Contacte</th></tr></thead>
       <tbody>${rows.map((s, i) => { const p = P(s.id); return `<tr data-h="proveidor-${p.id}">
@@ -870,12 +881,14 @@ VIEWS.proveidors = () => {
         <td data-l="Contacte">${esc(p.comercial)}${p.telefon ? `<div class="s">${esc(p.telefon)}</div>` : ''}</td></tr>`; }).join('')}</tbody></table></div>`;
   return `${ph('Proveïdors', 'Rànquing: primer qui guanya en més productes, després qui té la diferència mitjana més baixa.', `${btn('go', 'Comparar', 'ink', 'cmp', 'data-h="comparar"')}<button class="btn or keep" data-act="new-prov">${ic('plus')}Proveïdor</button>`)}
     ${db.proveidors.length ? `<div class="star-band" style="margin-bottom:18px"><div class="star-badge">${ic('star', 'fill')}</div><div style="flex:1"><div class="k">Proveïdor estrella general · ${gs?.manual ? 'escollit per tu' : 'automàtic'}</div><div class="n">${gs ? esc(provName(gs.id)) : '—'}</div>
-      <select class="sel" data-genstar aria-label="Escollir proveïdor estrella"><option value="">Automàtic (suggeriment)</option>${db.proveidors.map(p => `<option value="${p.id}" ${db.config.estrellaId === p.id ? 'selected' : ''}>${esc(p.nom)}</option>`).join('')}</select></div></div>` : ''}
+      <select class="sel" data-genstar aria-label="Escollir proveïdor estrella"><option value="">Automàtic (suggeriment)</option>${db.proveidors.filter(isOficial).map(p => `<option value="${p.id}" ${db.config.estrellaId === p.id ? 'selected' : ''}>${esc(p.nom)}</option>`).join('')}</select></div></div>` : ''}
+    ${nc ? `<div class="alerts" style="margin-bottom:16px"><a class="alert info" href="#pendents" style="text-decoration:none"><span class="ai">${ic('phone')}</span><span><b>${pl(nc, 'proveïdor candidat', 'proveïdors candidats')} per contactar</b><span class="x">No són oficials fins que tu ho decideixis.</span></span>${ic('next')}</a></div>` : ''}
     <div class="toolbar">${searchBox('Cerca proveïdor, comercial, NIF…')}</div>${body}`;
 };
 VIEWS.proveidor = () => {
   const p = P(state.param);
   if (!p) return `${back('proveidors', 'Proveïdors')}${emptyBox('Proveïdor no trobat', '')}`;
+  if (!isOficial(p)) { state.param = p.id; return VIEWS.candidat(); }
   const s = provStats().find(x => x.id === p.id), gs = generalStar();
   const prods = db.productes.map(pr => { const ps = pricesFor(pr.id), mine = ps.find(o => o.proveidorId === p.id); return mine ? { pr, mine, best: ps[0], n: ps.length } : null; }).filter(Boolean).sort((a, b) => a.pr.nom.localeCompare(b.pr.nom, 'ca'));
   const contact = [p.comercial && `<b>${esc(p.comercial)}</b>`, p.telefon && `<a href="tel:${esc(p.telefon.replace(/\s/g, ''))}">${esc(p.telefon)}</a>`, p.email && `<a href="mailto:${esc(p.email)}">${esc(p.email)}</a>`, p.web && `<a href="${esc(/^https?:/.test(p.web) ? p.web : 'https://' + p.web)}" target="_blank" rel="noopener">${esc(p.web)}</a>`, p.nif && `NIF ${esc(p.nif)}`].filter(Boolean).join(' · ');
@@ -917,6 +930,63 @@ VIEWS.comparar = () => {
       ${common.length ? `<tfoot><tr><td>Cistella comuna (${common.length})</td>${basket.map(b => `<td><b>${eur(b)}</b>${b > minB ? `<div class="s">+${eur(b - minB)}</div>` : ''}</td>`).join('')}</tr></tfoot>` : ''}
     </table></div></section>
     <p class="tiny">La cistella comuna suma els productes que tenen preu de tots els proveïdors triats: diu qui és més barat si ho compres tot al mateix lloc. Un guió vol dir que falta aquest preu.</p>`}`;
+};
+
+/* ---------- PENDENTS DE CONTACTAR ---------- */
+const contactLinks = p => [
+  p.telefon && `<a class="btn line sm" href="tel:${esc(p.telefon.replace(/\s/g, ''))}">${ic('phone')}${esc(p.telefon)}</a>`,
+  p.email && `<a class="btn line sm" href="mailto:${esc(p.email)}">${ic('msg')}${esc(p.email)}</a>`,
+  p.web && `<a class="btn line sm" href="${esc(/^https?:/.test(p.web) ? p.web : 'https://' + p.web)}" target="_blank" rel="noopener">${ic('link')}Web</a>`
+].filter(Boolean).join('');
+VIEWS.pendents = () => {
+  const f = state.candF || 'oberts', q = qOf();
+  const all = candidats().filter(p => hit(q, p.nom, p.grup, p.ofereix, p.motiu, p.poblacio));
+  const cnt = k => k === 'oberts' ? all.filter(p => p.estat !== 'Descartat').length : all.filter(p => p.estat === k).length;
+  const list = all.filter(p => f === 'oberts' ? p.estat !== 'Descartat' : p.estat === f)
+    .sort((a, b) => (b.prioritat === 'Primer') - (a.prioritat === 'Primer') || a.nom.localeCompare(b.nom, 'ca'));
+  const grups = [...CAND_GRUPS, ...new Set(list.map(p => p.grup).filter(g => g && !CAND_GRUPS.includes(g)))];
+  const segB = (k, l) => `<button class="${f === k ? 'on' : ''}" data-act="cand-f" data-v="${k}">${l}<span class="n">${cnt(k)}</span></button>`;
+  const row = p => `<a class="row" href="#candidat-${p.id}" style="grid-template-columns:minmax(0,1fr) auto">
+    <span><span class="t">${esc(p.nom)}</span>${p.prioritat === 'Primer' ? ' <span class="tape t-or">Primer</span>' : ''}
+      <div class="m">${esc([p.poblacio, p.ofereix].filter(Boolean).join(' · '))}</div>
+      ${p.motiu ? `<div class="m" style="color:var(--ink)">${esc(p.motiu)}</div>` : ''}</span>
+    <span class="r"><span class="tape ${CAND_T[p.estat] || ''}">${esc(p.estat)}</span><div class="tiny" style="margin-top:6px">${checkCount(p)}/${CAND_CHECK.length} preguntes</div></span></a>`;
+  return `${ph('Pendents de contactar', 'Proveïdors candidats. No són oficials ni surten al rànquing fins que els facis oficials.', `<button class="btn or keep" data-act="new-cand">${ic('plus')}Candidat</button>`)}
+    <details class="sheet pad" style="margin-bottom:16px" ${candidats().some(p => p.estat === 'Pendent de contactar') ? 'open' : ''}><summary style="cursor:pointer;font-weight:700">Quan hi truquis</summary>
+      <p style="margin:10px 0 6px">Demana per la persona que porta els <b>comptes d'empresa</b>. Demana un <b>pressupost d'una compra real</b> i, de passada:</p>
+      <ul style="margin:0;padding-left:20px"><li>si et poden assignar un <b>comercial de referència</b></li><li>quina <b>tarifa</b> tindríeu com a empresa</li><li>com funcionen els <b>lliuraments</b> i les <b>devolucions</b></li></ul>
+      <p class="tiny" style="margin:8px 0 0">Així compares el cost real i també qui et resol un imprevist de divendres.</p></details>
+    <div class="seg">${segB('oberts', 'Oberts')}${CAND_EST.map(e => segB(e, { 'Pendent de contactar': 'Per trucar', Contactat: 'Contactats', 'Pressupost demanat': 'Pressupost demanat', 'Pressupost rebut': 'Pressupost rebut', Descartat: 'Descartats' }[e])).join('')}</div>
+    <div class="toolbar">${searchBox('Cerca candidat, especialitat, població…')}</div>
+    ${!list.length ? emptyBox(f === 'oberts' ? 'Cap proveïdor pendent' : 'Cap candidat en aquest estat', 'Afegeix empreses que vulguis contactar abans de decidir si hi treballeu.', `<button class="btn or" data-act="new-cand">${ic('plus')}Candidat</button>`)
+      : grups.map(g => { const ps = list.filter(p => (CAND_GRUPS.includes(p.grup) || !CAND_GRUPS.includes(g) ? p.grup === g : false) || (g === 'Altres' && !p.grup)); return ps.length ? `<section class="sec" style="margin-top:18px"><div class="sec-h"><h2>${esc(g)}</h2></div><div class="rows">${ps.map(row).join('')}</div></section>` : ''; }).join('')}`;
+};
+VIEWS.candidat = () => {
+  const p = P(state.param);
+  if (!p) return `${back('pendents', 'Pendents')}${emptyBox('Candidat no trobat', '')}`;
+  if (isOficial(p)) { state.param = p.id; return VIEWS.proveidor(); }
+  const ps = db.productes.map(pr => { const o = pricesFor(pr.id).find(x => x.proveidorId === p.id); return o ? { pr, o, best: pricesFor(pr.id)[0] } : null; }).filter(Boolean);
+  const hist = [...(p.seguiment || [])].reverse();
+  return `${back('pendents', 'Pendents de contactar')}
+    <div class="inc-head"><span class="tape ${CAND_T[p.estat] || ''}">${esc(p.estat)}</span>${p.prioritat === 'Primer' ? '<span class="tape t-or">Primer</span>' : ''}${p.grup ? `<span class="tape">${esc(p.grup)}</span>` : ''}</div>
+    ${ph(esc(p.nom), esc([p.poblacio, p.ofereix].filter(Boolean).join(' · ')), `${btn('edit-prov', 'Editar', 'line', 'edit', `data-id="${p.id}"`)}<button class="btn or keep" data-act="cand-oficial" data-id="${p.id}">${ic('check')}Fer oficial</button>`)}
+    ${p.motiu ? `<div class="sheet pad" style="margin-bottom:14px"><div class="tiny">Per què el tenim en compte</div><div style="margin-top:2px">${esc(p.motiu)}</div></div>` : ''}
+    <div class="big-actions" style="margin-top:0">${contactLinks(p) || '<span class="muted small">Sense dades de contacte.</span>'}</div>
+    <div class="cols-2">
+      <div>
+        <section class="sec" style="margin-top:6px"><h2>Estat</h2>
+          <div class="seg" role="group" aria-label="Estat del contacte">${CAND_EST.map(e => `<button class="${p.estat === e ? 'on' : ''}" data-act="cand-estat" data-id="${p.id}" data-v="${e}">${e}</button>`).join('')}</div></section>
+        <section class="sec" style="margin-top:14px"><h2>Què has de preguntar · ${checkCount(p)}/${CAND_CHECK.length}</h2>
+          <div class="rows">${CAND_CHECK.map(([k, l]) => `<label class="row" style="grid-template-columns:auto minmax(0,1fr)"><input type="checkbox" data-candcheck="${k}" data-id="${p.id}" ${p.check && p.check[k] ? 'checked' : ''} style="width:22px;height:22px;accent-color:var(--or)"><span>${l}</span></label>`).join('')}</div></section>
+        <section class="sec"><div class="sec-h"><h2>Pressupostos</h2><button class="link" data-act="new-preu" data-prov="${p.id}">＋ Afegir preu</button></div>
+          ${ps.length ? `<div class="rows">${ps.map(({ pr, o, best }) => `<a class="row" href="#producte-${pr.id}" style="grid-template-columns:minmax(0,1fr) auto"><span><span class="t">${esc(pr.nom)}</span><div class="m">${best.proveidorId === p.id ? 'El més barat que tenim' : `Millor: ${eur(best.preu)} a ${esc(provName(best.proveidorId))}`}</div></span><span class="r amt">${eur(o.preu)}</span></a>`).join('')}</div>`
+          : '<p class="muted small">Quan et donin preus, apunta\'ls aquí i es compararan amb la resta de proveïdors.</p>'}</section>
+      </div>
+      <section class="sec" style="margin-top:6px"><div class="sec-h"><h2>Seguiment</h2><button class="link" data-act="cand-nota" data-id="${p.id}">＋ Nota</button></div>
+        ${hist.length ? `<ul class="timeline">${hist.map(h => `<li class="${h.tipus === 'estat' ? 'st' : ''}"><div class="w"><b>${esc(h.per)}</b> · ${ago(h.t)}</div><div class="tx">${esc(h.tx)}</div></li>`).join('')}</ul>` : '<p class="muted small">Apunta aquí què t\'han dit a cada trucada.</p>'}
+        <p style="margin-top:18px;display:flex;gap:8px;flex-wrap:wrap">${p.estat !== 'Descartat' ? `<button class="btn line sm" data-act="cand-estat" data-id="${p.id}" data-v="Descartat">${ic('x')}Descartar</button>` : ''}<button class="btn danger sm" data-act="del-prov" data-id="${p.id}">${ic('trash')}Esborrar</button></p>
+      </section>
+    </div>`;
 };
 
 /* ---------- DESPESES ---------- */
@@ -1116,6 +1186,11 @@ const ACTIONS = {
   'new-prov': () => formProveidor(),
   'edit-prov': (b, id) => formProveidor(id),
   'del-prov': (b, id) => deleteProveidor(id),
+  'new-cand': () => formProveidor(null, true),
+  'cand-f': b => { state.candF = b.dataset.v; render(); },
+  'cand-estat': (b, id) => { const p = P(id); if (!p || p.estat === b.dataset.v) return; p.estat = b.dataset.v; p.seguiment = [...(p.seguiment || []), { t: nowIso(), per: me(), tx: `Estat: ${p.estat}`, tipus: 'estat' }]; put('proveidors', p); render(); toast(p.estat); },
+  'cand-nota': (b, id) => { const p = P(id); if (!p) return; openForm({ title: 'Nota de seguiment', saveLabel: 'Desar', fields: [{ k: 'tx', l: "Què t'han dit?", t: 'textarea', req: true, ph: "Ex.: Ens fan un 15% com a empresa i porten el material els dimarts." }], onSave: v => { p.seguiment = [...(p.seguiment || []), { t: nowIso(), per: me(), tx: v.tx }]; put('proveidors', p); render(); } }); },
+  'cand-oficial': async (b, id) => { const p = P(id); if (!p) return; if (!(await askConfirm(`Fer oficial «${p.nom}»? Passarà a la llista de proveïdors i al rànquing.`))) return; const s = snapshot(); p.estat = 'Oficial'; p.seguiment = [...(p.seguiment || []), { t: nowIso(), per: me(), tx: 'Fet oficial', tipus: 'estat' }]; put('proveidors', p); go('proveidor-' + p.id); undoable(`${p.nom} ja és proveïdor oficial`, s); },
   cmp: (b, id) => { const i = state.cmp.indexOf(id); if (i >= 0) state.cmp.splice(i, 1); else if (state.cmp.length < 5) state.cmp.push(id); else toast('Màxim 5 proveïdors'); render(); },
   'new-proj': () => formProjecte(),
   'edit-proj': (b, id) => formProjecte(id),
@@ -1162,6 +1237,7 @@ document.addEventListener('change', e => {
   if (t.matches('[data-filter]')) { state.f[t.dataset.filter] = t.value; render(); }
   if (t.matches('[data-pfilter]')) { state.pf[t.dataset.pfilter] = t.value; render(); }
   if (t.matches('[data-incf]')) { state.inc[t.dataset.incf] = t.value; render(); }
+  if (t.matches('[data-candcheck]')) { const p = P(t.dataset.id); if (p) { p.check = { ...(p.check || {}), [t.dataset.candcheck]: t.checked }; put('proveidors', p); render(); } }
   if (t.matches('[data-genstar]')) { setCfg('estrellaId', t.value); render(); toast(t.value ? `★ ${provName(t.value)} és el proveïdor estrella` : 'Proveïdor estrella automàtic'); }
 });
 document.addEventListener('input', e => {
@@ -1387,13 +1463,19 @@ function formPreu(id, preset = {}) {
     }
   });
 }
-function formProveidor(id) {
+function formProveidor(id, cand = false) {
   const p = id ? P(id) : null;
+  const isCand = p ? !isOficial(p) : cand;
   openForm({
-    title: p ? 'Editar proveïdor' : 'Nou proveïdor', values: p || {},
+    title: p ? (isCand ? 'Editar candidat' : 'Editar proveïdor') : (isCand ? 'Nou candidat' : 'Nou proveïdor'), values: p || { prioritat: 'Normal', grup: CAND_GRUPS[0] },
     fields: [
       { k: 'nom', l: 'Empresa', req: true },
-      { k: 'nif', l: 'NIF / CIF', half: true, hint: 'Serveix per reconèixer-lo a les factures.' },
+      ...(isCand ? [
+        { k: 'grup', l: 'Per a què', t: 'select', half: true, opts: () => CAND_GRUPS },
+        { k: 'poblacio', l: 'Població', half: true, ph: 'Ex.: Sabadell' },
+        { k: 'motiu', l: 'Per què el tenim en compte', t: 'textarea', ph: 'Ex.: Contacte habitual per a electricitat; demanar-li pressupost de LED.' },
+        { k: 'prioritat', l: 'Prioritat', t: 'select', half: true, opts: () => [['Primer', 'Contactar primer'], ['Normal', 'Normal']] }
+      ] : [{ k: 'nif', l: 'NIF / CIF', half: true, hint: 'Serveix per reconèixer-lo a les factures.' }]),
       { k: 'comercial', l: 'Comercial o contacte', half: true },
       { k: 'telefon', l: 'Telèfon', t: 'tel', half: true },
       { k: 'email', l: 'Email', t: 'email', half: true },
@@ -1402,9 +1484,12 @@ function formProveidor(id) {
       { k: 'notes', l: 'Notes', t: 'textarea', ph: "Condicions, descomptes, temps d'entrega…" }
     ],
     onSave: v => {
-      const o = provByName(v.nom); if (o && o.id !== id) { toast('Ja existeix un proveïdor amb aquest nom'); return false; }
-      v.nif = v.nif.toUpperCase().replace(/[\s-]/g, '');
-      put('proveidors', p ? Object.assign(p, v) : { id: uid(), ...v }); render(); toast('Proveïdor desat');
+      const o = provByName(v.nom); if (o && o.id !== id) { toast(`Ja existeix «${o.nom}»${isOficial(o) ? ' com a proveïdor' : ' com a candidat'}`); return false; }
+      if (v.nif) v.nif = v.nif.toUpperCase().replace(/[\s-]/g, '');
+      if (p) Object.assign(p, v); 
+      const rec = p || { id: uid(), ...v, ...(isCand ? { estat: 'Pendent de contactar', check: {}, seguiment: [] } : {}) };
+      put('proveidors', rec); render(); toast(isCand ? 'Candidat desat' : 'Proveïdor desat');
+      if (!p && isCand && state.view !== 'pendents') go('candidat-' + rec.id);
     }
   });
 }
