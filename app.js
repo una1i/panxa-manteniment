@@ -1905,7 +1905,7 @@ const fins = (c, cap, fons, min) => { let o = c; for (let p = 0; p <= 1 && contr
 const okHex = (c, d) => /^#[0-9a-f]{6}$/i.test(c || '') ? c : d;
 const sobre = c => contrast(okHex(c, '#161514'), '#161514') >= contrast(okHex(c, '#161514'), '#FFFFFF') ? '#161514' : '#FFFFFF';
 function pintaTema(sp) {
-  const st = document.documentElement.style, cap = okHex(ESPS(sp).col, ESP_DEF[sp].col), tx = sobre(cap), acc = db.config.accent;
+  const st = document.documentElement.style, cap = okHex(ESPS(sp).col, ESP_DEF[sp].col), tx = sobre(cap), acc = ESPS(sp).acc || db.config.accent;
   st.setProperty('--cap', cap); st.setProperty('--cap-t', tx);
   if (okHex(acc, '') && acc.toUpperCase() !== '#FF6A13') {
     const a = fins(acc, '#FFFFFF', '#161514', 5);   /* el text dels botons és fosc */
@@ -1924,7 +1924,7 @@ VIEWS.personalitza = () => {
         <div class="field"><label for="peNom">Nom de l'espai</label><input id="peNom" data-pe="nom" maxlength="18" value="${esc(e.nom)}"></div>
         <div class="field"><label for="peFrase">Frase sota la salutació</label><input id="peFrase" data-pe="frase" maxlength="90" value="${esc(e.frase || '')}" placeholder="La normal"></div>
         <div class="field"><span class="flabel">Color de la capçalera</span>${colorPick('peCol', e.col, CAP_COLS)}</div>
-        <div class="field"><span class="flabel">Color dels botons (a tota la web)</span>${colorPick('peAcc', okHex(db.config.accent, '#FF6A13'), ACC_COLS)}<div class="hint">Si el color és molt fosc, s'aclareix perquè es llegeixi el text.</div></div>
+        <div class="field"><span class="flabel">Color dels botons</span>${colorPick('peAcc', okHex(e.acc || db.config.accent, '#FF6A13'), ACC_COLS)}<div class="hint">Si el color és molt fosc, s'aclareix perquè es llegeixi el text.</div></div>
       </div></div></section>
     <section class="sec" style="margin-top:0"><div class="sec-h"><h2>Carpetes de tasques</h2></div><div class="sheet pe-l">
       ${cs.map((a, i) => `<div class="pe-r"><span class="cf" style="--c:${areaCol(a)};--t:${sobre(areaCol(a))}">${ic(carpIco(a))}</span><button class="pe-n" data-act="pe-carp" data-k="${esc(a)}">${esc(a)}</button><span class="pe-b">${ord(a, i, cs.length - 1, 'carp-mou')}<button class="ibtn" data-act="pe-carp" data-k="${esc(a)}" aria-label="Editar ${esc(a)}">${ic('edit')}</button></span></div>`).join('') || '<p class="muted" style="margin:0 0 12px">Encara no n\'hi ha cap.</p>'}
@@ -1945,7 +1945,7 @@ document.addEventListener('change', e => {
   if (t.dataset.pe) setEspCfg(t.dataset.pe, nom(t.value));
   else if (t.dataset.pemenu) setMenu(l => { const x = l.find(q => q.k === t.dataset.pemenu), v = nom(t.value); x.nom = v === N[x.k][1] ? '' : v; });
   else if (t.name === 'peCol' || t.dataset.own === 'peCol') setEspCfg('col', t.value);
-  else if (t.name === 'peAcc' || t.dataset.own === 'peAcc') setCfg('accent', t.value);
+  else if (t.name === 'peAcc' || t.dataset.own === 'peAcc') setEspCfg('acc', t.value);
   else return;
   /* si el focus ja és a un altre camp, s'hi torna després de repintar */
   setTimeout(() => { const id = document.activeElement?.id; render(); if (id) document.getElementById(id)?.focus(); toast('Desat'); }, 220);
@@ -2355,7 +2355,7 @@ Object.assign(ACTIONS, {
   'carp-mou': b => { const l = [...carps()], c = ckColors(); mou(l, l.indexOf(b.dataset.k), +b.dataset.d); setCfg('carpCols', c); desaCarps(l); render(); },
   'menu-mou': b => { setMenu(l => mou(l, l.findIndex(x => x.k === b.dataset.k), +b.dataset.d)); render(); },
   'menu-off': b => { setMenu(l => { const x = l.find(q => q.k === b.dataset.k); x.off = !x.off; }); render(); },
-  'pe-reset': async () => { const sp = esp(); if (!(await askConfirm(`Tornar al nom, la frase, els colors i el menú originals de «${nomEsp(sp)}»? El color dels botons torna a ser taronja a tota la web. Les carpetes no es toquen.`))) return; const sn = snapshot(); setCfg('esps', { ...(db.config.esps || {}), [sp]: {} }); setCfg('menu', { ...(db.config.menu || {}), [sp]: [] }); setCfg('accent', '#FF6A13'); undoable('Valors originals recuperats', sn); },
+  'pe-reset': async () => { const sp = esp(); if (!(await askConfirm(`Tornar al nom, la frase, els colors i el menú originals de «${nomEsp(sp)}»? Les carpetes no es toquen.`))) return; const sn = snapshot(); setCfg('esps', { ...(db.config.esps || {}), [sp]: {} }); setCfg('menu', { ...(db.config.menu || {}), [sp]: [] }); setCfg('esps', { ...(db.config.esps || {}), [sp]: { acc: '#FF6A13' } }); undoable('Valors originals recuperats', sn); },
   'edit-carp': () => formCarpeta(state.tk.area),
   space: b => { setEsp(b.dataset.v); if (state.view === 'personalitza') render(); else go('inici'); window.scrollTo(0, 0); },
   'cal-d': b => { state.cal.d = b.dataset.d; if (b.dataset.d.slice(0, 7) !== state.cal.m) state.cal.m = b.dataset.d.slice(0, 7); render(); if (matchMedia('(max-width:820px)').matches) $('.cal-day')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); else $(`.cal [data-d="${b.dataset.d}"]`)?.focus({ preventScroll: true }); },
