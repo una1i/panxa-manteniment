@@ -1980,9 +1980,16 @@ const slug = s => norm(s).normalize('NFD').replace(/[^a-z0-9]/g, '') || 'x';
 const parseYmd = s => new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +(s.slice(8, 10) || 1));
 const perKey = (t, d = new Date()) => t.tipus !== 'rutina' ? 'u' : t.freq === 'Cada setmana' ? ymd(monday(d)) : t.freq === 'Cada mes' ? ymd(d).slice(0, 7) : ymd(d);
 const toca = (t, d = new Date()) => t.freq !== 'Cada dia' || !(t.dies || []).length || t.dies.includes(d.getDay());
+/* Rang de dates opcional (feines temporals, com les de Nadal) i dies en què es pot fer una setmanal */
+const enRang = (t, d = new Date()) => { const k = ymd(d); return (!t.desde || k >= t.desde) && (!t.fins || k <= t.fins); };
+const potAvui = (t, d = new Date()) => enRang(t, d) && (t.freq !== 'Cada setmana' || !(t.diesSet || []).length || t.diesSet.includes(d.getDay()));
 /* Text de la freqüència: "Cada dia", "dl, dc, dv", "Un cop per setmana"… */
 const FREQ_L = { 'Cada dia': 'Dies concrets', 'Cada setmana': 'Un cop per setmana', 'Cada mes': 'Un cop al mes' };
 function freqTxt(t) {
+  if (t.freq === 'Cada setmana') {
+    const s = [...(t.diesSet || [])].sort().join();
+    return !s || s === '0,1,2,3,4,5,6' ? 'Un cop per setmana' : s === '0,6' ? 'Cada cap de setmana' : s === '1,2,3,4,5' ? 'Un cop entre setmana' : 'Un cop per setmana (' + DIES.filter(([n]) => t.diesSet.includes(n)).map(x => x[1]).join(', ') + ')';
+  }
   if (t.freq !== 'Cada dia') return FREQ_L[t.freq] || t.freq;
   const d = t.dies || [];
   return !d.length || d.length === 7 ? 'Cada dia' : DIES.filter(([n]) => d.includes(n)).map(x => x[1]).join(', ');
@@ -1990,7 +1997,7 @@ function freqTxt(t) {
 /* Si una rutina de dies concrets no s'ha fet, torna a sortir els dies triats a «Si no s'ha fet, passa a»,
    fins que es faci o torni a tocar. Retorna el període (dia original) que s'arrossega, o ''. */
 function arrossegada(t, d = new Date()) {
-  if (t.tipus !== 'rutina' || t.freq !== 'Cada dia' || t.activa === false || !(t.passaA || []).length || toca(t, d) || !t.passaA.includes(d.getDay())) return '';
+  if (t.tipus !== 'rutina' || t.freq !== 'Cada dia' || t.activa === false || !(t.passaA || []).length || toca(t, d) || !t.passaA.includes(d.getDay()) || !enRang(t, d)) return '';
   for (let k = 1; k <= 7; k++) {
     const o = addDays(d, -k);
     if (toca(t, o)) return existia(t, o) && !estatTasca(t, ymd(o)).done ? ymd(o) : '';
@@ -2028,8 +2035,8 @@ function elMeuRegistre(t, per) {
 /* Tot el que toca ara: rutines actives del període i tasques puntuals */
 function feinaActual() {
   const av = today();
-  return tks().filter(t => t.tipus === 'puntual' || (t.tipus === 'rutina' && t.activa !== false && (toca(t) || arrossegada(t)))).map(t => {
-    const arr = t.tipus === 'rutina' && !toca(t) ? arrossegada(t) : '';
+  return tks().filter(t => t.tipus === 'puntual' || (t.tipus === 'rutina' && t.activa !== false && ((toca(t) && potAvui(t)) || arrossegada(t)))).map(t => {
+    const arr = t.tipus === 'rutina' && !(toca(t) && potAvui(t)) ? arrossegada(t) : '';
     const per = arr || perKey(t), s = estatTasca(t, per);
     const grup = arr ? 'tard' : t.tipus === 'rutina' ? (t.freq === 'Cada setmana' ? 'setmana' : t.freq === 'Cada mes' ? 'mes' : 'avui')
       : t.limit && t.limit < av ? 'tard' : t.limit === av ? 'avui' : 'puntual';
@@ -2050,7 +2057,7 @@ const existia = (t, d) => perFi(t, d) >= ymd(new Date(t.creat || Date.now()));
 /* Rutines que es van quedar a mitges el dia d'abans */
 function rutinesPerdudes() {
   const d = addDays(new Date(), -1);
-  return tks().filter(t => t.tipus === 'rutina' && t.activa !== false && t.freq === 'Cada dia' && toca(t, d) && existia(t, d) && !estatTasca(t, ymd(d)).done);
+  return tks().filter(t => t.tipus === 'rutina' && t.activa !== false && t.freq === 'Cada dia' && toca(t, d) && enRang(t, d) && existia(t, d) && !estatTasca(t, ymd(d)).done);
 }
 
 function taskRows(list, buit = '') {
@@ -2196,7 +2203,7 @@ const DIES_L = { 1: 'Dilluns', 2: 'Dimarts', 3: 'Dimecres', 4: 'Dijous', 5: 'Div
 function feinaDia(d) {
   const k = ymd(d), last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(), f = state.tk;
   const ts = tks().filter(t => (!f.area || carpDe(t) === f.area) && (t.tipus === 'puntual' ? t.limit === k
-    : t.tipus === 'rutina' && t.activa !== false && existia(t, d) && (t.freq === 'Cada setmana' ? d.getDay() === (t.diaSet ?? 1) : t.freq === 'Cada mes' ? d.getDate() === Math.min(t.diaMes || 1, last) : toca(t, d))))
+    : t.tipus === 'rutina' && t.activa !== false && existia(t, d) && enRang(t, d) && (t.freq === 'Cada setmana' ? ((t.diesSet || []).length ? t.diesSet.includes(d.getDay()) : d.getDay() === (t.diaSet ?? 1)) : t.freq === 'Cada mes' ? d.getDate() === Math.min(t.diaMes || 1, last) : toca(t, d))))
     .map(t => { const per = perKey(t, d), s = estatTasca(t, per); return { t, per, s, grup: t.tipus === 'puntual' && k < today() ? 'tard' : '' }; }).filter(x => !f.meves || x.s.qui === me());
   const inc = esp() === 'm' ? db.incidencies.filter(i => i.prevista === k && (!f.meves || i.assignat === me())) : [];
   return { dia: ts.filter(x => x.t.tipus === 'rutina' && x.t.freq === 'Cada dia'), altres: ts.filter(x => x.t.tipus !== 'rutina' || x.t.freq !== 'Cada dia'), inc };
@@ -2306,20 +2313,25 @@ function formTasca(tipus, id, preset = {}) {
       { k: 'passos', l: 'Checklist (un punt per línia)', t: 'textarea', ph: 'Encendre llums\nRevisar matalassos\nComprovar autoasseguradors', hint: 'Deixa-ho buit si la tasca és una sola cosa.' },
       { k: 'notes', l: 'Explicació', t: 'textarea' }
     ],
-    bottom: tipus === 'rutina' ? `<div class="field" id="diesW"><span class="flabel">Quins dies s'ha de fer?</span><div class="dies">${DIES.map(([n, l]) => `<label><input type="checkbox" value="${n}" ${dies.includes(n) ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div><div class="hint">Marca'n tants com vulguis (tots = cada dia). Per a una feina de dia fix, com «cada dissabte», tria només aquell dia.</div></div>
+    bottom: tipus === 'rutina' ? `<div class="field" id="diesW"><span class="flabel">Quins dies s'ha de fer?</span><div class="dies">${DIES.map(([n, l]) => `<label><input type="checkbox" value="${n}" ${dies.includes(n) ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div><div class="hint">Toca fer-la cada un dels dies marcats (tots = cada dia). Per a una feina que es fa un cop el cap de setmana, tria «Un cop per setmana».</div></div>
       <div class="field" id="passaW"><span class="flabel">Si no s'ha fet, passa a…</span><div class="dies">${DIES.map(([n, l]) => `<label><input type="checkbox" value="${n}" ${(src.passaA || []).includes(n) ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div><div class="hint">Si queda pendent, també sortirà aquests dies com a endarrerida, fins que algú la faci o torni a tocar. Cap marcat = no passa.</div></div>
-      <div class="field half" id="setW"><label for="tkSet">Quin dia surt al calendari?</label><select id="tkSet">${DIES.map(([n]) => `<option value="${n}" ${n === (src.diaSet ?? 1) ? 'selected' : ''}>${DIES_L[n]}</option>`).join('')}</select><div class="hint">Es pot fer qualsevol dia de la setmana.</div></div>
+      <div class="field" id="setW"><span class="flabel">Quins dies es pot fer?</span><div class="dies" id="setDies">${DIES.map(([n, l]) => `<label><input type="checkbox" value="${n}" ${(src.diesSet?.length ? src.diesSet : [0, 1, 2, 3, 4, 5, 6]).includes(n) ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn line sm" data-preset="6,0">Cap de setmana</button><button type="button" class="btn line sm" data-preset="1,2,3,4,5">Entre setmana</button><button type="button" class="btn line sm" data-preset="0,1,2,3,4,5,6">Tota la setmana</button></div>
+        <div class="hint">Es fa un sol cop. Surt aquests dies fins que algú la faci; si no es fa, passa a la setmana següent.</div></div>
+      <div class="field half" id="desdeW"><label for="tkDesde">Activa des del</label><input type="date" id="tkDesde" value="${esc(src.desde || '')}"><div class="hint">Opcional. Per a feines temporals, com les de Nadal.</div></div>
+      <div class="field half" id="finsW"><label for="tkFins">Fins al</label><input type="date" id="tkFins" value="${esc(src.fins || '')}"><div class="hint">Opcional. Després deixa de sortir sola.</div></div>
       <div class="field half" id="mesW"><label for="tkMes">Quin dia surt al calendari?</label><select id="tkMes">${[...Array(31)].map((_, i) => `<option ${i + 1 === (src.diaMes || 1) ? 'selected' : ''}>${i + 1}</option>`).join('')}</select><div class="hint">Es pot fer qualsevol dia del mes.</div></div>` : '',
     onMount: () => {
       $('#f_passos').rows = 6;
       if (tipus !== 'rutina') return;
       const r = $('#f_freq').closest('.field'), w = $('#diesW'), upd = () => { const i = FREQ.indexOf($('input[name="f_freq"]:checked')?.value); w.hidden = i !== 0; $('#passaW').hidden = i !== 0; $('#setW').hidden = i !== 1; $('#mesW').hidden = i !== 2; };
-      r.after(w, $('#passaW'), $('#setW'), $('#mesW')); r.addEventListener('change', upd); upd();
+      r.after(w, $('#passaW'), $('#setW'), $('#mesW'), $('#desdeW'), $('#finsW'));
+      $$('[data-preset]').forEach(b => b.onclick = () => { const s = b.dataset.preset.split(',').map(Number); $$('#setDies input').forEach(x => x.checked = s.includes(+x.value)); }); r.addEventListener('change', upd); upd();
     },
     onSave: v => {
       const old = new Map((t?.passos || []).map(p => [p.tx, p.id]));
       v.passos = lines(v.passos).map(tx => ({ id: old.get(tx) || uid(), tx }));
-      if (tipus === 'rutina') { v.dies = $$('#diesW input:checked').map(x => +x.value); v.passaA = v.freq === FREQ[0] ? $$('#passaW input:checked').map(x => +x.value).filter(n => !v.dies.includes(n)) : []; v.diaSet = +$('#tkSet').value; v.diaMes = +$('#tkMes').value; if (v.freq === FREQ[0] && !v.dies.length) { toast('Tria almenys un dia'); return false; } }
+      if (tipus === 'rutina') { v.dies = $$('#diesW input:checked').map(x => +x.value); v.passaA = v.freq === FREQ[0] ? $$('#passaW input:checked').map(x => +x.value).filter(n => !v.dies.includes(n)) : []; v.diesSet = v.freq === FREQ[1] ? $$('#setDies input:checked').map(x => +x.value) : []; v.diaSet = v.diesSet[0] ?? 1; if (v.freq === FREQ[1] && !v.diesSet.length) { toast('Tria almenys un dia'); return false; } v.desde = $('#tkDesde').value; v.fins = $('#tkFins').value; if (v.desde && v.fins && v.fins < v.desde) { toast('La data final és abans de la inicial'); return false; } v.diaMes = +$('#tkMes').value; if (v.freq === FREQ[0] && !v.dies.length) { toast('Tria almenys un dia'); return false; } }
       if (esp() === 'm') v.area = MANT;
       const rec = t ? Object.assign(t, v) : { id: uid(), tipus, ...v };
       put('tasques', rec);
