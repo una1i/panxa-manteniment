@@ -789,7 +789,7 @@ function searchAll(q) {
   const g = [];
   const add = (title, items) => { if (items.length) g.push([title, items.slice(0, 5)]); };
   add('Incidències', db.incidencies.filter(i => hit(q, i.titol, i.zona, i.descripcio, i.assignat)).map(i => [i.titol, [i.estat, i.zona].filter(Boolean).join(' · '), 'incidencia-' + i.id]));
-  add('Tasques', db.tasques.filter(t => (isAdmin() || (delEsp(t) && (t.tipus === 'puntual' || (t.tipus === 'rutina' && t.activa !== false)))) && hit(q, t.titol, t.zona, ...(t.passos || []).map(p => p.tx))).map(t => [t.titol, [areaOf(t), t.tipus === 'rutina' ? t.freq : t.tipus === 'plantilla' ? 'Plantilla' : ''].filter(Boolean).join(' · '), t.tipus === 'plantilla' ? 'tasques' : 'tasca-' + t.id]));
+  add('Tasques', db.tasques.filter(t => (isAdmin() || (delEsp(t) && (t.tipus === 'puntual' || (t.tipus === 'rutina' && t.activa !== false)))) && hit(q, t.titol, t.zona, ...(t.passos || []).map(p => p.tx))).map(t => [t.titol, [areaOf(t), t.tipus === 'rutina' ? freqTxt(t) : t.tipus === 'plantilla' ? 'Plantilla' : ''].filter(Boolean).join(' · '), t.tipus === 'plantilla' ? 'tasques' : 'tasca-' + t.id]));
   if (isAdmin()) {
     add('Productes', db.productes.filter(p => hit(q, p.nom, p.categoria)).map(p => { const b = pricesFor(p.id)[0]; return [p.nom, b ? `Millor preu ${eur(b.preu)} · ${provName(b.proveidorId)}` : p.categoria, 'producte-' + p.id]; }));
     add('Proveïdors', db.proveidors.filter(p => hit(q, p.nom, p.comercial, p.nif, p.ofereix, p.grup)).map(p => [p.nom, [isOficial(p) ? '' : p.estat, p.comercial, p.telefon].filter(Boolean).join(' · '), (isOficial(p) ? 'proveidor-' : 'candidat-') + p.id]));
@@ -1365,7 +1365,7 @@ function fieldHTML(f, val) {
   const lab = `<label for="${id}">${f.l}${f.req ? ' <span class="req">*</span>' : ''}</label>`, hint = f.hint ? `<div class="hint">${f.hint}</div>` : '';
   if (f.t === 'checkbox') return `<div class="${cls}"><label><input type="checkbox" id="${id}" ${val ? 'checked' : ''}> ${f.l}</label>${hint}</div>`;
   if (f.t === 'select') return `<div class="${cls}">${lab}<select id="${id}">${f.opts().map(o => { const [v, l] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}" ${String(v) === String(val) ? 'selected' : ''}>${esc(l)}</option>`; }).join('')}</select>${hint}</div>`;
-  if (f.t === 'radios') return `<div class="${cls}"><span class="flabel">${f.l}</span><div class="radios" id="${id}" role="radiogroup">${f.opts().map(o => `<label><input type="radio" name="${id}" value="${esc(o)}" ${o === val ? 'checked' : ''}><span>${esc(o)}</span></label>`).join('')}</div>${hint}</div>`;
+  if (f.t === 'radios') return `<div class="${cls}"><span class="flabel">${f.l}</span><div class="radios" id="${id}" role="radiogroup">${f.opts().map(o => { const [v, l] = Array.isArray(o) ? o : [o, o]; return `<label><input type="radio" name="${id}" value="${esc(v)}" ${v === val ? 'checked' : ''}><span>${esc(l)}</span></label>`; }).join('')}</div>${hint}</div>`;
   if (f.t === 'textarea') return `<div class="${cls}">${lab}<textarea id="${id}" ${f.ph ? `placeholder="${esc(f.ph)}"` : ''}>${esc(val)}</textarea>${hint}</div>`;
   const type = f.t === 'number' ? 'text' : (f.t || 'text');
   const extra = (f.t === 'number' ? ' inputmode="decimal" autocomplete="off"' : '') + (f.list ? ` list="dl_${f.k}" autocomplete="off"` : '') + (f.ph ? ` placeholder="${esc(f.ph)}"` : '');
@@ -1978,11 +1978,29 @@ const slug = s => norm(s).normalize('NFD').replace(/[^a-z0-9]/g, '') || 'x';
 const parseYmd = s => new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +(s.slice(8, 10) || 1));
 const perKey = (t, d = new Date()) => t.tipus !== 'rutina' ? 'u' : t.freq === 'Cada setmana' ? ymd(monday(d)) : t.freq === 'Cada mes' ? ymd(d).slice(0, 7) : ymd(d);
 const toca = (t, d = new Date()) => t.freq !== 'Cada dia' || !(t.dies || []).length || t.dies.includes(d.getDay());
+/* Text de la freqüència: "Cada dia", "dl, dc, dv", "Un cop per setmana"… */
+const FREQ_L = { 'Cada dia': 'Dies concrets', 'Cada setmana': 'Un cop per setmana', 'Cada mes': 'Un cop al mes' };
+function freqTxt(t) {
+  if (t.freq !== 'Cada dia') return FREQ_L[t.freq] || t.freq;
+  const d = t.dies || [];
+  return !d.length || d.length === 7 ? 'Cada dia' : DIES.filter(([n]) => d.includes(n)).map(x => x[1]).join(', ');
+}
+/* Si una rutina de dies concrets no s'ha fet, torna a sortir els dies triats a «Si no s'ha fet, passa a»,
+   fins que es faci o torni a tocar. Retorna el període (dia original) que s'arrossega, o ''. */
+function arrossegada(t, d = new Date()) {
+  if (t.tipus !== 'rutina' || t.freq !== 'Cada dia' || t.activa === false || !(t.passaA || []).length || toca(t, d) || !t.passaA.includes(d.getDay())) return '';
+  for (let k = 1; k <= 7; k++) {
+    const o = addDays(d, -k);
+    if (toca(t, o)) return existia(t, o) && !estatTasca(t, ymd(o)).done ? ymd(o) : '';
+  }
+  return '';
+}
 const passosDe = t => (t.passos || []).length ? t.passos : [{ id: 'fi', tx: t.titol }];
 function perLabel(t, per) {
   if (per === 'u') return t.limit ? 'Fins al ' + fmtDate(t.limit) : 'Sense data límit';
   if (per === perKey(t)) return t.freq === 'Cada setmana' ? 'Aquesta setmana' : t.freq === 'Cada mes' ? 'Aquest mes' : 'Avui';
   if (t.freq === 'Cada mes') return `${MONTHS_LONG[+per.slice(5, 7) - 1]} ${per.slice(0, 4)}`;
+  if (t.freq === 'Cada dia') { const d = parseYmd(per); return `Del ${DIES_L[d.getDay()].toLowerCase()} ${d.getDate()}/${d.getMonth() + 1}`; }
   return (t.freq === 'Cada setmana' ? 'Setmana del ' : '') + fmtDate(per);
 }
 let _rg = null;
@@ -2008,9 +2026,10 @@ function elMeuRegistre(t, per) {
 /* Tot el que toca ara: rutines actives del període i tasques puntuals */
 function feinaActual() {
   const av = today();
-  return tks().filter(t => t.tipus === 'puntual' || (t.tipus === 'rutina' && t.activa !== false && toca(t))).map(t => {
-    const per = perKey(t), s = estatTasca(t, per);
-    const grup = t.tipus === 'rutina' ? (t.freq === 'Cada setmana' ? 'setmana' : t.freq === 'Cada mes' ? 'mes' : 'avui')
+  return tks().filter(t => t.tipus === 'puntual' || (t.tipus === 'rutina' && t.activa !== false && (toca(t) || arrossegada(t)))).map(t => {
+    const arr = t.tipus === 'rutina' && !toca(t) ? arrossegada(t) : '';
+    const per = arr || perKey(t), s = estatTasca(t, per);
+    const grup = arr ? 'tard' : t.tipus === 'rutina' ? (t.freq === 'Cada setmana' ? 'setmana' : t.freq === 'Cada mes' ? 'mes' : 'avui')
       : t.limit && t.limit < av ? 'tard' : t.limit === av ? 'avui' : 'puntual';
     return { t, per, s, grup };
   }).sort((a, b) => urgRank(b.t) - urgRank(a.t) || String(a.t.limit || '9').localeCompare(String(b.t.limit || '9')) || a.t.titol.localeCompare(b.t.titol, 'ca'));
@@ -2153,10 +2172,10 @@ VIEWS.tasques = () => {
 VIEWS.tasca = () => {
   const [id, ...rest] = state.param.split('-'), t = TK(id);
   if (!t || (!isAdmin() && !delEsp(t))) return `${back('tasques', 'Tasques')}${emptyBox('Tasca no trobada', "Potser s'ha esborrat.")}`;
-  const ara = perKey(t), per = rest.join('-') || ara, s = estatTasca(t, per), obert = per === ara && t.activa !== false, unic = !(t.passos || []).length;
+  const ara = perKey(t), per = rest.join('-') || ara, s = estatTasca(t, per), obert = (per === ara || per === arrossegada(t)) && t.activa !== false, unic = !(t.passos || []).length;
   const ant = t.tipus === 'rutina' ? periodes(t.freq, t.freq === 'Cada dia' ? 14 : 6).filter(d => toca(t, d) && existia(t, d)).map(d => perKey(t, d)).reverse() : [];
   return `${!carpDe(t) ? back('tasques', 'Tasques') : back('carpeta-' + carpSlug(carpDe(t)), esc(carpDe(t)))}
-    <div class="inc-head">${carpDe(t) ? `<span class="tape t-ink">${esc(carpDe(t))}</span>` : ''}<span class="tape">${esc(t.tipus === 'rutina' ? t.freq : 'Puntual')}</span>${t.zona ? `<span class="tape">${esc(t.zona)}</span>` : ''}${['Alta', 'Urgent'].includes(t.urgencia) ? `<span class="tape ${URG_T[t.urgencia]}">${esc(t.urgencia)}</span>` : ''}${t.activa === false ? '<span class="tape t-warn">Aturada</span>' : ''}</div>
+    <div class="inc-head">${carpDe(t) ? `<span class="tape t-ink">${esc(carpDe(t))}</span>` : ''}<span class="tape">${esc(t.tipus === 'rutina' ? freqTxt(t) : 'Puntual')}</span>${per === arrossegada(t) ? '<span class="tape t-red">Endarrerida</span>' : ''}${t.zona ? `<span class="tape">${esc(t.zona)}</span>` : ''}${['Alta', 'Urgent'].includes(t.urgencia) ? `<span class="tape ${URG_T[t.urgencia]}">${esc(t.urgencia)}</span>` : ''}${t.activa === false ? '<span class="tape t-warn">Aturada</span>' : ''}</div>
     ${ph(esc(t.titol), `${esc(perLabel(t, per))} · ${s.qui ? `Per a <b>${esc(s.qui)}</b>` : esp() === 'm' ? 'Sense assignar' : 'Oberta a tothom'}`, isAdmin() ? `<button class="btn line keep" data-act="edit-tk" data-id="${t.id}">${ic('edit')}Editar</button>` : '')}
     <div class="cols-2"><div>
       ${t.notes ? `<p style="white-space:pre-wrap;margin-top:0">${esc(t.notes)}</p>` : ''}
@@ -2279,25 +2298,26 @@ function formTasca(tipus, id, preset = {}) {
       { k: 'titol', l: 'Què cal fer?', req: true, ph: { puntual: 'Ex.: Endreçar el material de préstec', rutina: 'Ex.: Obrir el rocòdrom', plantilla: "Ex.: Visita d'escola" }[tipus] },
       ...(esp() === 'm' ? carps().length ? [{ k: 'sub', l: 'Carpeta', t: 'select', half: true, opts: () => [['', '— Sense carpeta —'], ...carps()] }] : [] : [{ k: 'area', l: 'Carpeta', t: 'select', half: true, opts: areesR }]),
       { k: 'zona', l: 'On?', half: true, list: zones, ph: 'Opcional' },
-      ...(tipus === 'rutina' ? [{ k: 'freq', l: 'Cada quant?', t: 'radios', opts: () => FREQ }] : []),
+      ...(tipus === 'rutina' ? [{ k: 'freq', l: 'Cada quant?', t: 'radios', opts: () => FREQ.map(f => [f, FREQ_L[f]]) }] : []),
       ...(tipus !== 'plantilla' ? [{ k: 'assignat', l: 'Per a qui?', t: 'select', half: true, opts: () => [['', "Tot l'equip"], ...team().map(n => [n, n === me() ? `${n} (jo)` : n])], hint: "Tot l'equip: la pot agafar qui vulgui." }] : []),
       ...(tipus === 'puntual' ? [{ k: 'limit', l: 'Data límit', t: 'date', half: true }, { k: 'urgencia', l: 'Urgència', t: 'radios', opts: () => URG }] : []),
       { k: 'passos', l: 'Checklist (un punt per línia)', t: 'textarea', ph: 'Encendre llums\nRevisar matalassos\nComprovar autoasseguradors', hint: 'Deixa-ho buit si la tasca és una sola cosa.' },
       { k: 'notes', l: 'Explicació', t: 'textarea' }
     ],
-    bottom: tipus === 'rutina' ? `<div class="field" id="diesW"><span class="flabel">Quins dies?</span><div class="dies">${DIES.map(([n, l]) => `<label><input type="checkbox" value="${n}" ${dies.includes(n) ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div></div>
+    bottom: tipus === 'rutina' ? `<div class="field" id="diesW"><span class="flabel">Quins dies s'ha de fer?</span><div class="dies">${DIES.map(([n, l]) => `<label><input type="checkbox" value="${n}" ${dies.includes(n) ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div><div class="hint">Marca'n tants com vulguis. Tots marcats = cada dia.</div></div>
+      <div class="field" id="passaW"><span class="flabel">Si no s'ha fet, passa a…</span><div class="dies">${DIES.map(([n, l]) => `<label><input type="checkbox" value="${n}" ${(src.passaA || []).includes(n) ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div><div class="hint">Si queda pendent, també sortirà aquests dies com a endarrerida, fins que algú la faci o torni a tocar. Cap marcat = no passa.</div></div>
       <div class="field half" id="setW"><label for="tkSet">Quin dia surt al calendari?</label><select id="tkSet">${DIES.map(([n]) => `<option value="${n}" ${n === (src.diaSet ?? 1) ? 'selected' : ''}>${DIES_L[n]}</option>`).join('')}</select><div class="hint">Es pot fer qualsevol dia de la setmana.</div></div>
       <div class="field half" id="mesW"><label for="tkMes">Quin dia surt al calendari?</label><select id="tkMes">${[...Array(31)].map((_, i) => `<option ${i + 1 === (src.diaMes || 1) ? 'selected' : ''}>${i + 1}</option>`).join('')}</select><div class="hint">Es pot fer qualsevol dia del mes.</div></div>` : '',
     onMount: () => {
       $('#f_passos').rows = 6;
       if (tipus !== 'rutina') return;
-      const r = $('#f_freq').closest('.field'), w = $('#diesW'), upd = () => { const i = FREQ.indexOf($('input[name="f_freq"]:checked')?.value); w.hidden = i !== 0; $('#setW').hidden = i !== 1; $('#mesW').hidden = i !== 2; };
-      r.after(w, $('#setW'), $('#mesW')); r.addEventListener('change', upd); upd();
+      const r = $('#f_freq').closest('.field'), w = $('#diesW'), upd = () => { const i = FREQ.indexOf($('input[name="f_freq"]:checked')?.value); w.hidden = i !== 0; $('#passaW').hidden = i !== 0; $('#setW').hidden = i !== 1; $('#mesW').hidden = i !== 2; };
+      r.after(w, $('#passaW'), $('#setW'), $('#mesW')); r.addEventListener('change', upd); upd();
     },
     onSave: v => {
       const old = new Map((t?.passos || []).map(p => [p.tx, p.id]));
       v.passos = lines(v.passos).map(tx => ({ id: old.get(tx) || uid(), tx }));
-      if (tipus === 'rutina') { v.dies = $$('#diesW input:checked').map(x => +x.value); v.diaSet = +$('#tkSet').value; v.diaMes = +$('#tkMes').value; if (v.freq === FREQ[0] && !v.dies.length) { toast('Tria almenys un dia'); return false; } }
+      if (tipus === 'rutina') { v.dies = $$('#diesW input:checked').map(x => +x.value); v.passaA = v.freq === FREQ[0] ? $$('#passaW input:checked').map(x => +x.value).filter(n => !v.dies.includes(n)) : []; v.diaSet = +$('#tkSet').value; v.diaMes = +$('#tkMes').value; if (v.freq === FREQ[0] && !v.dies.length) { toast('Tria almenys un dia'); return false; } }
       if (esp() === 'm') v.area = MANT;
       const rec = t ? Object.assign(t, v) : { id: uid(), tipus, ...v };
       put('tasques', rec);
