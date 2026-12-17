@@ -559,7 +559,7 @@ function renderChrome() {
   const tb = $('#topbar');
   if (!tb.dataset.built) {
     tb.dataset.built = '1';
-    tb.innerHTML = `<div class="in"><a class="brand" href="#inici"><img class="brand-x" src="img/logo-pxb-blanc.png" alt="PXB"><div><div class="brand-name"></div><div class="brand-sub">La Panxa del Bou</div></div></a><div class="spsw" role="group" aria-label="Canviar d'espai"><button data-act="space" data-v="r">Rocòdrom</button><button data-act="space" data-v="m">Manteniment</button></div>
+    tb.innerHTML = `<div class="in"><a class="brand" href="#inici"><img class="brand-x" src="img/logo-pxb-blanc.png" alt="PXB"><div><div class="brand-name"></div><div class="brand-sub">La Panxa del Bou</div></div></a><div class="spsw" role="group" aria-label="Canviar d'espai"><button data-act="space" data-v="r">Tasques</button><button data-act="space" data-v="m">Manteniment</button></div>
       <div class="srch"><label class="sbox">${ic('search')}<input id="gsearch" type="search" placeholder="Busca a tota la web…" autocomplete="off" aria-label="Cercar a tota la web"></label><div class="res" id="gres" hidden></div></div>
       <div class="tb-r"><button class="sync" data-act="sync-now" aria-label="Estat de la sincronització"></button><a href="#personalitza" class="avatar pers" id="tbPers" aria-label="Personalitza" title="Personalitza">${ic('edit')}</a><a href="#config" class="avatar" id="tbAvatar" aria-label="El meu perfil"></a></div></div>`;
     bindSearch();
@@ -1886,7 +1886,7 @@ async function restore(file) {
 $('#restoreInput').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) restore(f); });
 
 /* ---------- PERSONALITZACIÓ ---------- */
-const ESP_DEF = { r: { nom: 'Rocòdrom', col: '#FF6A13' }, m: { nom: 'Manteniment', col: '#161514' } };
+const ESP_DEF = { r: { nom: 'Tasques', col: '#FF6A13' }, m: { nom: 'Manteniment', col: '#161514' } };
 const ESPS = sp => { const c = (db.config.esps || {})[sp] || {}; return { ...ESP_DEF[sp], ...Object.fromEntries(Object.entries(c).filter(x => x[1])) }; };
 const nomEsp = sp => ESPS(sp).nom;
 const CAP_COLS = ['#FF6A13', '#161514', '#F2B200', '#2A5E9E', '#1E7F46', '#7B4BC4', '#C22F1C', '#00807F'];
@@ -1953,7 +1953,7 @@ document.addEventListener('change', e => {
 const FREQ = ['Cada dia', 'Cada setmana', 'Cada mes'];
 const DIES = [[1, 'dl'], [2, 'dt'], [3, 'dc'], [4, 'dj'], [5, 'dv'], [6, 'ds'], [0, 'dg']];
 const TK = id => db.tasques.find(x => x.id === id);
-/* Dos espais: 'r' = Rocòdrom (tot l'equip) i 'm' = Manteniment (responsable) */
+/* Dos espais: 'r' = Tasques (tot l'equip) i 'm' = Manteniment (responsable) */
 const MANT = 'Manteniment';
 const areesR = () => { const a = db.config.arees.filter(x => x !== MANT); return a.length ? a : DEFAULT_AREES; };
 const arees = () => [MANT, ...areesR()];
