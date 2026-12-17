@@ -126,8 +126,16 @@ const ic = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidd
 
 /* ================= SESSIÓ ================= */
 const SKEY = 'panxa-sessio-v3';
-let session = (() => { try { return JSON.parse(localStorage.getItem(SKEY)); } catch (e) { return null; } })();
-const saveSession = () => { try { session ? localStorage.setItem(SKEY, JSON.stringify(session)) : localStorage.removeItem(SKEY); } catch (e) { } };
+/* El PIN només es queda al dispositiu si el responsable ho demana; si no, s'oblida en tancar el navegador */
+let session = (() => { try { const s = JSON.parse(localStorage.getItem(SKEY)); if (s && !s.pin) { const p = sessionStorage.getItem(SKEY + ':pin'); if (p) s.pin = p; } return s; } catch (e) { return null; } })();
+const saveSession = () => {
+  try {
+    if (!session) { localStorage.removeItem(SKEY); sessionStorage.removeItem(SKEY + ':pin'); return; }
+    const { pin, ...rest } = session;
+    localStorage.setItem(SKEY, JSON.stringify(session.recPin ? session : rest));
+    pin && !session.recPin ? sessionStorage.setItem(SKEY + ':pin', pin) : sessionStorage.removeItem(SKEY + ':pin');
+  } catch (e) { }
+};
 const isRemote = () => !!session && session.mode === 'remote';
 const isAdmin = () => !!session && (session.mode === 'local' ? session.role !== 'equip' : session.role === 'admin');
 const me = () => session?.user || '';
@@ -191,8 +199,15 @@ function saveLocal() {
 
 /* ================= SINCRONITZACIÓ ================= */
 const QKEY = () => 'panxa-cua:' + (session?.url || '');
-const sync = { srv: null, queue: [], busy: false, status: 'ok', timer: null };
-const loadQueue = () => { try { sync.queue = JSON.parse(localStorage.getItem(QKEY())) || []; } catch (e) { sync.queue = []; } };
+const sync = { srv: null, queue: [], failed: [], busy: false, status: 'ok', timer: null };
+/* Còpia del que diu el full, per enviar només els camps que hem canviat */
+let base = new Map();
+const bKey = (c, id) => c + ':' + id;
+function setBase(d) { base = new Map(); COLLS.forEach(c => (d[c] || []).forEach(r => base.set(bKey(c, r.id), JSON.stringify(r)))); }
+const FKEY = () => 'panxa-no-desats:' + (session?.url || '');
+const loadFailed = () => { try { sync.failed = JSON.parse(localStorage.getItem(FKEY())) || []; } catch (e) { sync.failed = []; } };
+const saveFailed = () => { try { localStorage.setItem(FKEY(), JSON.stringify(sync.failed)); } catch (e) { } };
+const loadQueue = () => { try { sync.queue = JSON.parse(localStorage.getItem(QKEY())) || []; } catch (e) { sync.queue = []; } loadFailed(); };
 const saveQueue = () => { try { localStorage.setItem(QKEY(), JSON.stringify(sync.queue)); } catch (e) { } };
 const opKey = o => o.op === 'config' ? 'c:' + o.key : o.coll + ':' + (o.rec ? o.rec.id : o.id);
 
@@ -200,7 +215,12 @@ function put(coll, rec) {
   rec.modificat = nowIso(); rec.modificatPer = me();
   if (!rec.creat) { rec.creat = rec.modificat; rec.creatPer = me(); }
   applyOp({ op: 'put', coll, rec });
-  enqueue({ op: 'put', coll, rec: JSON.parse(JSON.stringify(rec)) });
+  const full = JSON.parse(JSON.stringify(rec)), b = base.get(bKey(coll, rec.id));
+  if (!b) { enqueue({ op: 'put', coll, rec: full }); return rec; }
+  const old = JSON.parse(b), part = { id: rec.id };
+  new Set([...Object.keys(old), ...Object.keys(full)]).forEach(k => { if (JSON.stringify(old[k]) !== JSON.stringify(full[k])) part[k] = k in full ? full[k] : null; });
+  part.modificat = full.modificat; part.modificatPer = full.modificatPer;
+  enqueue({ op: 'put', coll, rec: part, parc: true });
   return rec;
 }
 function del(coll, id) { applyOp({ op: 'del', coll, id }); enqueue({ op: 'del', coll, id }); }
@@ -211,12 +231,19 @@ function applyOp(o) {
   const arr = db[o.coll]; if (!arr) return;
   const i = arr.findIndex(x => x.id === (o.rec ? o.rec.id : o.id));
   if (o.op === 'del') { if (i >= 0) arr.splice(i, 1); return; }
+  if (o.parc) {   /* només alguns camps: es barregen amb el que ja hi ha */
+    const r = i >= 0 ? { ...arr[i] } : { id: o.rec.id };
+    Object.entries(o.rec).forEach(([k, v]) => { if (v === null) delete r[k]; else r[k] = v; });
+    if (i >= 0) arr[i] = r; else arr.push(r);
+    return;
+  }
   if (i >= 0) { if (arr[i] !== o.rec) arr[i] = o.rec; } else arr.push(o.rec);
 }
 function enqueue(op) {
   saveLocal();
   if (!isRemote()) return;
-  const k = opKey(op);
+  const k = opKey(op), prev = sync.queue.find(o => opKey(o) === k);
+  if (op.parc && prev && prev.op === 'put') op = { ...op, parc: !!prev.parc, rec: { ...prev.rec, ...op.rec } };   /* no perdre els camps del canvi anterior */
   sync.queue = sync.queue.filter(o => opKey(o) !== k);
   sync.queue.push(op);
   saveQueue();
@@ -239,7 +266,10 @@ async function flush() {
     const failed = (r.results || []).map((x, i) => x.ok ? null : { op: ops[i], err: x.error }).filter(Boolean);
     sync.queue = sync.queue.filter(o => !ops.includes(o));
     saveQueue();
-    if (failed.length) { toast('No s\'ha pogut desar: ' + failed[0].err); setTimeout(() => pull(true), 500); }
+    if (failed.length) {   /* no es perden: es queden en aquest dispositiu i surt un avís */
+      failed.forEach(f => { const k = opKey(f.op); sync.failed = sync.failed.filter(x => opKey(x.op) !== k); sync.failed.push({ op: f.op, err: f.err, t: nowIso() }); });
+      saveFailed(); toast('No s\'ha pogut desar: ' + failed[0].err); setTimeout(() => pull(true), 500);
+    }
     setSync(sync.queue.length ? 'saving' : 'ok');
     sync.busy = false;
     if (sync.queue.length) flush();
@@ -248,16 +278,30 @@ async function flush() {
     clearTimeout(sync.timer); sync.timer = setTimeout(flush, 20000);
   }
 }
+/* Avisos fixos (no es poden prémer): codi del full antic i canvis que no s'han desat */
+function avisosSync() {
+  if (!isRemote()) return '';
+  const av = (t, x, extra = '') => `<div class="avis"><span class="ai">${ic('alert')}</span><span><b>${t}</b><span class="x">${x}</span>${extra}</span></div>`;
+  let h = '';
+  if (sync.srv === 0) h += isAdmin()
+    ? av('Falta actualitzar el codi del full de Google', 'Fins que no ho facis, les tasques, les carpetes i els colors no es desaran per a tothom.')
+    : av('Algunes coses no es poden desar', 'Avisa el responsable: ha d\'actualitzar el codi del full de Google. Fins llavors, les tasques que facis es queden només en aquest aparell.');
+  if (sync.failed.length) h += av(`${pl(sync.failed.length, 'canvi no desat', 'canvis no desats')}`, `Es guarden en aquest aparell perquè no es perdin. Últim error: ${esc(sync.failed[sync.failed.length - 1].err || '')}`,
+    `<span style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${btn('retry-failed', 'Tornar a provar', 'line', 'refresh')}${isAdmin() ? btn('drop-failed', 'Descartar-los', 'ghost', 'trash') : ''}</span>`);
+  return h ? `<div class="alerts" style="margin-bottom:18px">${h}</div>` : '';
+}
 let needRender = false;
 const userBusy = () => $('#modal').open || $('#confirmDlg').open || document.activeElement?.matches?.('[data-search],input,textarea,select');
 async function pull(quiet) {
   if (!isRemote()) return;
   try {
     const r = await api('load');
-    if (!r.ok) { if (r.auth === false) return authLost(r.error); throw new Error(r.error); }
+    if (!r.ok) { if (r.auth === false) return authLost(r.error); if (!quiet && r.error) toast(r.error); setSync('offline'); return; }
     sync.srv = r.versio || 0;
     if (session.role !== r.role) { session.role = r.role; saveSession(); }
     db = normalize(r.db);
+    setBase(db);
+    sync.failed.forEach(f => applyOp(f.op));
     sync.queue.forEach(applyOp);
     saveLocal();
     setSync(sync.queue.length ? 'saving' : 'ok');
@@ -594,7 +638,7 @@ function render() {
   const app = $('#app');
   if (!session) { app.innerHTML = viewConnect(); bindConnect(); return; }
   if (!allowed(state.view)) state.view = 'inici';
-  app.innerHTML = (isRemote() && isAdmin() && sync.srv === 0 ? '<div class="alerts" style="margin-bottom:18px"><div class="alert bad" style="cursor:default"><span class="ai">' + ic('alert') + '</span><span><b>Falta actualitzar el codi del full de Google</b><span class="x">Fins que no ho facis, les tasques, les carpetes i els noms nous no es desaran. La resta funciona com sempre.</span></span></div></div>' : '') + VIEWS[state.view]();
+  app.innerHTML = avisosSync() + VIEWS[state.view]();
   const s = $('[data-search]'); if (s) s.value = state.q[state.view] || '';
   hydrateThumbs();
 }
@@ -668,7 +712,7 @@ function viewConnect() {
         <div class="field"><label for="cName">El teu nom <span class="req">*</span></label><input id="cName" autocomplete="name" placeholder="Ex.: Marta" value="${esc(session?.user || '')}"></div>
         <div class="field" ${invite.url ? 'hidden' : ''}><label for="cUrl">Adreça del full (URL de l'Apps Script) <span class="req">*</span></label><input id="cUrl" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(invite.url)}"></div>
         <div class="field half" ${invite.code ? 'hidden' : ''}><label for="cCode">Codi d'equip <span class="req">*</span></label><input id="cCode" autocomplete="off" value="${esc(invite.code)}"></div>
-        <div class="field ${invite.code ? '' : 'half'}"><label for="cPin">PIN de responsable</label><input id="cPin" type="password" inputmode="numeric" autocomplete="off" placeholder="Només si ets el responsable"></div>
+        <div class="field ${invite.code ? '' : 'half'}"><label for="cPin">PIN de responsable</label><input id="cPin" type="password" inputmode="numeric" autocomplete="off" placeholder="Només si ets el responsable"><label class="small muted" style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="cRec" style="width:20px;height:20px;accent-color:var(--or)"> Recorda el PIN en aquest dispositiu</label><div class="hint">Deixa-ho sense marcar a l'ordinador de recepció o a qualsevol aparell compartit.</div></div>
       </div>
       <p id="cErr" class="small" style="color:var(--bad);min-height:1.2em;margin:10px 0 0"></p>
       <button class="btn or block" type="submit" id="cGo">${ic('user')}Entrar</button>
@@ -684,14 +728,14 @@ function viewConnect() {
         <li>Un cop dins, a <b>Configuració</b> tens un enllaç per convidar l'equip: només hauran d'escriure el seu nom.</li>
       </ol>
     </details>`}
-    <p class="small muted" style="text-align:center">O bé <button class="btn ghost sm" data-act="local-mode">prova-la només en aquest dispositiu</button></p>
+    <p class="small muted" style="text-align:center">O bé <button class="btn line sm" data-act="local-mode">Prova-la només en aquest dispositiu</button></p>
   </div>`;
 }
 function bindConnect() {
   const f = $('#connectForm'); if (!f) return;
   f.addEventListener('submit', async e => {
     e.preventDefault();
-    const s = { mode: 'remote', url: $('#cUrl').value.trim(), code: $('#cCode').value.trim(), pin: $('#cPin').value.trim(), user: $('#cName').value.trim() };
+    const s = { mode: 'remote', url: $('#cUrl').value.trim(), code: $('#cCode').value.trim(), pin: $('#cPin').value.trim(), recPin: !!$('#cRec')?.checked, user: $('#cName').value.trim() };
     const err = $('#cErr');
     if (!s.user) return err.textContent = 'Escriu el teu nom.';
     if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(s.url)) return err.textContent = "L'adreça ha de començar per https://script.google.com/";
@@ -944,12 +988,12 @@ VIEWS.proveidor = () => {
   const prods = db.productes.map(pr => { const ps = pricesFor(pr.id), mine = ps.find(o => o.proveidorId === p.id); return mine ? { pr, mine, best: ps[0], n: ps.length } : null; }).filter(Boolean).sort((a, b) => a.pr.nom.localeCompare(b.pr.nom, 'ca'));
   const contact = [p.comercial && `<b>${esc(p.comercial)}</b>`, p.telefon && `<a href="tel:${esc(p.telefon.replace(/\s/g, ''))}">${esc(p.telefon)}</a>`, p.email && `<a href="mailto:${esc(p.email)}">${esc(p.email)}</a>`, p.web && `<a href="${esc(/^https?:/.test(p.web) ? p.web : 'https://' + p.web)}" target="_blank" rel="noopener">${esc(p.web)}</a>`, p.nif && `NIF ${esc(p.nif)}`].filter(Boolean).join(' · ');
   return `${back('proveidors', 'Proveïdors')}
-    ${ph(`${gs && gs.id === p.id ? '★ ' : ''}${esc(p.nom)}`, `${contact || 'Sense dades de contacte'}${p.ofereix ? `<br>${esc(p.ofereix)}` : ''}<br>Carpetes: ${esc(areesProv(p).join(', '))}`, `${btn('edit-prov', 'Editar', 'line', 'edit', `data-id="${p.id}"`)}<button class="btn or keep" data-act="new-preu" data-prov="${p.id}">${ic('plus')}Preu</button>`)}
+    ${ph(`${gs && gs.id === p.id ? ic('star', 'stari') : ''}${esc(p.nom)}`, `${contact || 'Sense dades de contacte'}${p.ofereix ? `<br>${esc(p.ofereix)}` : ''}<br>Carpetes: ${esc(areesProv(p).join(', '))}`, `${btn('edit-prov', 'Editar', 'line', 'edit', `data-id="${p.id}"`)}<button class="btn or keep" data-act="new-preu" data-prov="${p.id}">${ic('plus')}Preu</button>`)}
     <div class="stats">${stat('Gastat', eur(s.gastat), pl(s.factures, 'factura', 'factures'), true)}${stat('Productes', s.productes)}${stat('Millor preu a', s.wins, 'productes')}${stat('Pendent', eur(s.pendent))}</div>
     <section class="sec"><h2>Productes i preus</h2>
     ${prods.length ? `<div class="tbl cards"><table><thead><tr><th>Producte</th><th class="num">El seu preu</th><th class="num">Millor del mercat</th><th>Diferència</th></tr></thead>
       <tbody>${prods.map(({ pr, mine, best, n }) => { const d = best.preu > 0 ? (mine.preu - best.preu) / best.preu * 100 : 0; const st = starFor(pr.id); return `<tr data-h="producte-${pr.id}">
-        <td class="first">${st && st.id === p.id ? '★ ' : ''}${esc(pr.nom)}<div class="s">per ${esc(pr.unitat)} · ${fmtDate(mine.data)}</div></td>
+        <td class="first">${st && st.id === p.id ? ic('star', 'stari') : ''}${esc(pr.nom)}<div class="s">per ${esc(pr.unitat)} · ${fmtDate(mine.data)}</div></td>
         <td class="num ${best.proveidorId === p.id && n > 1 ? 'best' : ''}" data-l="El seu preu"><b>${eur(mine.preu)}</b></td>
         <td class="num" data-l="Millor">${eur(best.preu)}<div class="s">${esc(provName(best.proveidorId))}</div></td>
         <td data-l="Diferència">${n === 1 ? '<span class="tape">únic</span>' : best.proveidorId === p.id ? '<span class="tape t-ok">el més barat</span>' : `<span class="tape t-bad">${pctTxt(d)}</span>`}</td></tr>`; }).join('')}</tbody></table></div>` : emptyBox('Sense preus', "Encara no tens cap preu d'aquest proveïdor.")}
@@ -1185,7 +1229,7 @@ VIEWS.config = () => {
     ${isRemote() ? `<section class="sec"><h2>Connexió</h2><div class="sheet pad">
       <p style="margin-top:0"><span class="sync" data-label="no"></span> <b>${esc({ ok: 'Tot desat', saving: 'Desant…', offline: 'Sense connexió', local: '' }[sync.status])}</b>${sync.queue.length ? ` · ${pl(sync.queue.length, 'canvi pendent', 'canvis pendents')} d'enviar` : ''}</p>
       ${btn('sync-now', 'Sincronitzar ara', 'line', 'refresh')}
-      ${isAdmin() ? `<h3 style="margin-top:20px">Convidar l'equip</h3><p class="small muted" style="margin-top:0">Envia aquest enllaç als treballadors (per WhatsApp, per exemple). Només hauran d'escriure el seu nom.</p>
+      ${isAdmin() ? `<h3 style="margin-top:20px">Convidar l'equip</h3><p class="small muted" style="margin-top:0">Envia aquest enllaç als treballadors (per WhatsApp, per exemple). Només hauran d'escriure el seu nom. Porta el codi d'equip a dins: qui el tingui hi pot entrar. Si algú deixa l'equip, canvia el codi al full de Google i envia l'enllaç nou.</p>
         <div class="field"><input readonly value="${esc(shareLink)}" id="shareLink" aria-label="Enllaç d'invitació"></div>
         <div class="big-actions" style="margin-bottom:0">${btn('copy-link', 'Copiar enllaç', 'or', 'copy')}</div>` : ''}
     </div></section>` : ''}
@@ -1223,6 +1267,8 @@ document.addEventListener('click', e => {
 });
 const ACTIONS = {
   go: b => go(b.dataset.h),
+  'retry-failed': () => { sync.failed.forEach(f => enqueue(f.op)); sync.failed = []; saveFailed(); render(); toast('Tornant a provar…'); },
+  'drop-failed': async () => { if (!(await askConfirm(`Descartar ${pl(sync.failed.length, 'canvi no desat', 'canvis no desats')}? Es perdran del tot.`))) return; sync.failed = []; saveFailed(); await pull(); toast('Descartats'); },
   'sync-now': () => { if (isRemote()) { flush(); pull(); toast('Sincronitzant…'); } else go('config'); },
   'local-mode': async () => { session = { mode: 'local', user: $('#cName')?.value.trim() || 'Jo', role: 'admin' }; saveSession(); db = normalize(await store.get('kv', 'db')); render(); },
   'new-despesa': b => formDespesa(null, { projecteId: b.dataset.proj || '' }),
@@ -1237,7 +1283,7 @@ const ACTIONS = {
   'new-prod': () => formProducte(),
   'edit-prod': (b, id) => formProducte(id),
   'del-prod': (b, id) => deleteProducte(id),
-  'star-prod': b => { const p = PR(b.dataset.prod); if (!p) return; p.estrellaId = p.estrellaId === b.dataset.prov ? '' : b.dataset.prov; put('productes', p); render(); toast(p.estrellaId ? `★ ${provName(p.estrellaId)} és l'estrella de ${p.nom}` : 'Estrella automàtica (millor preu)'); },
+  'star-prod': b => { const p = PR(b.dataset.prod); if (!p) return; p.estrellaId = p.estrellaId === b.dataset.prov ? '' : b.dataset.prov; put('productes', p); render(); toast(p.estrellaId ? `${provName(p.estrellaId)} és l'estrella de ${p.nom}` : 'Estrella automàtica (millor preu)'); },
   'prov-area': b => { state.provA = b.dataset.v; render(); },
   'new-prov': () => formProveidor(),
   'edit-prov': (b, id) => formProveidor(id),
@@ -1294,7 +1340,7 @@ document.addEventListener('change', e => {
   if (t.matches('[data-pfilter]')) { state.pf[t.dataset.pfilter] = t.value; render(); }
   if (t.matches('[data-incf]')) { state.inc[t.dataset.incf] = t.value; render(); }
   if (t.matches('[data-candcheck]')) { const p = P(t.dataset.id); if (p) { p.check = { ...(p.check || {}), [t.dataset.candcheck]: t.checked }; put('proveidors', p); render(); } }
-  if (t.matches('[data-genstar]')) { setCfg('estrellaId', t.value); render(); toast(t.value ? `★ ${provName(t.value)} és el proveïdor estrella` : 'Proveïdor estrella automàtic'); }
+  if (t.matches('[data-genstar]')) { setCfg('estrellaId', t.value); render(); toast(t.value ? `${provName(t.value)} és el proveïdor estrella` : 'Proveïdor estrella automàtic'); }
 });
 document.addEventListener('input', e => {
   const t = e.target;
@@ -1307,13 +1353,14 @@ document.addEventListener('input', e => {
 function toggleFab(force) { const m = $('#fabMenu'), open = force ?? m.hidden; m.hidden = !open; $('#fab').classList.toggle('open', open); $('#fab').setAttribute('aria-expanded', open); }
 
 /* ---------- Esborrar amb desfer ---------- */
-function removeWithUndo(coll, id, msg) { const s = snapshot(); del(coll, id); undoable(msg, s); }
+const QUE = { despeses: 'aquesta despesa (i la seva factura)', preus: 'aquest preu', materials: 'aquest material' };
+async function removeWithUndo(coll, id, msg) { if (!(await askConfirm(`Esborrar ${QUE[coll] || 'aquest element'}?`))) return; const s = snapshot(); del(coll, id); undoable(msg, s); }
 async function deleteProducte(id) {
   const p = PR(id); if (!p) return;
   const inv = db.despeses.filter(d => (d.linies || []).some(l => l.producteId === id)).length, mat = db.materials.filter(m => m.producteId === id).length;
   if (inv || mat) return toast(`No es pot esborrar: surt a ${pl(inv, 'factura', 'factures')} i ${pl(mat, 'material', 'materials')}. Pots canviar-li el nom.`);
   const pr = db.preus.filter(x => x.producteId === id);
-  if (pr.length && !(await askConfirm(`S'esborrarà «${p.nom}» i els seus ${pl(pr.length, 'preu', 'preus')}.`))) return;
+  if (!(await askConfirm(pr.length ? `S'esborrarà «${p.nom}» i els seus ${pl(pr.length, 'preu', 'preus')}.` : `Esborrar el producte «${p.nom}»?`))) return;
   const s = snapshot(); pr.forEach(x => del('preus', x.id)); del('productes', id); go('preus'); undoable('Producte esborrat', s);
 }
 async function deleteProveidor(id) {
@@ -1321,7 +1368,7 @@ async function deleteProveidor(id) {
   const inv = db.despeses.filter(d => d.proveidorId === id).length;
   if (inv) return toast(`No es pot esborrar: té ${pl(inv, 'factura', 'factures')}. Pots canviar-li el nom.`);
   const pr = db.preus.filter(x => x.proveidorId === id);
-  if (pr.length && !(await askConfirm(`S'esborrarà «${p.nom}» i els seus ${pl(pr.length, 'preu', 'preus')}.`))) return;
+  if (!(await askConfirm(pr.length ? `S'esborrarà «${p.nom}» i els seus ${pl(pr.length, 'preu', 'preus')}.` : `Esborrar «${p.nom}»?`))) return;
   const s = snapshot();
   pr.forEach(x => del('preus', x.id));
   db.productes.filter(x => x.estrellaId === id).forEach(x => { x.estrellaId = ''; put('productes', x); });
@@ -1331,7 +1378,7 @@ async function deleteProveidor(id) {
 async function deleteProjecte(id) {
   const p = PJ(id); if (!p) return;
   const ds = db.despeses.filter(d => d.projecteId === id), ms = db.materials.filter(m => m.projecteId === id);
-  if (ds.length + ms.length && !(await askConfirm(`S'esborrarà el projecte «${p.nom}». Les seves despeses i materials es queden, però sense projecte.`))) return;
+  if (!(await askConfirm(ds.length + ms.length ? `S'esborrarà el projecte «${p.nom}». Les seves despeses i materials es queden, però sense projecte.` : `Esborrar el projecte «${p.nom}»?`))) return;
   const s = snapshot();
   ds.forEach(d => { d.projecteId = ''; put('despeses', d); }); ms.forEach(m => { m.projecteId = ''; put('materials', m); });
   del('projectes', id); go('projectes'); undoable('Projecte esborrat', s);
@@ -1364,7 +1411,7 @@ $('#form').addEventListener('submit', async e => {
   if (!formSubmit) return;
   const b = $('#mSave'); b.disabled = true; const label = b.textContent; b.textContent = 'Desant…';
   try { const ok = await formSubmit(); if (ok !== false) modal.close(); }
-  catch (err) { console.error(err); toast('⚠ ' + err.message); }
+  catch (err) { console.error(err); toast(err.message); }
   finally { b.disabled = false; b.textContent = label; }
 });
 function fieldHTML(f, val) {
@@ -1409,7 +1456,7 @@ const projOpts = cur => { const o = [['', '— Sense projecte —'], ...db.proje
 
 /* ---------- Incidència ---------- */
 let fx = null;
-function photoZone(label = 'Afegeix fotos', sub = 'Fes una foto de l\'avaria (opcional)') {
+function photoZone(label = 'Afegeix fotos', sub = 'Fes una foto de l\'avaria (opcional). Que no hi surti ningú, sobretot nens.') {
   return `<label class="dropzone" id="drop"><input type="file" id="fileIn" accept="image/*" capture="environment" multiple hidden><span class="qi">${ic('camera')}</span><span><b>${label}</b><span>${sub}</span></span></label><div class="files" id="fileList"></div>`;
 }
 function formIncidencia(id) {
@@ -1467,12 +1514,12 @@ function commentForm(id) {
 function pinForm() {
   openForm({
     title: 'Accés de responsable', saveLabel: 'Entrar',
-    fields: [{ k: 'pin', l: 'PIN de responsable', req: true }],
+    fields: [{ k: 'pin', l: 'PIN de responsable', req: true }, { k: 'rec', l: 'Recorda el PIN en aquest dispositiu', t: 'checkbox', hint: "Deixa-ho sense marcar a l'ordinador de recepció o a qualsevol aparell compartit." }],
     onMount: () => { $('#f_pin').type = 'password'; $('#f_pin').inputMode = 'numeric'; },
     onSave: async v => {
       const r = await api('login', {}, { ...session, pin: v.pin });
-      if (!r.ok || r.role !== 'admin') { toast('PIN incorrecte'); return false; }
-      session.pin = v.pin; session.role = 'admin'; saveSession(); await pull(); toast('Ara tens accés de responsable');
+      if (!r.ok || r.role !== 'admin') { toast(r.error || 'PIN incorrecte'); return false; }
+      session.pin = v.pin; session.recPin = !!v.rec; session.role = 'admin'; saveSession(); await pull(); toast('Ara tens accés de responsable');
     }
   });
 }
@@ -1821,7 +1868,7 @@ async function openFile(fid) {
   const meta = [...db.despeses.flatMap(d => d.fitxers || []), ...db.incidencies.flatMap(i => i.fotos || [])].find(f => f.id === fid) || { name: 'Fitxer' };
   toast('Obrint…');
   try { const b = await getBlob(fid); if (!b) return toast("No s'ha trobat el fitxer"); showBlob(b, meta.name); }
-  catch (e) { toast('⚠ ' + e.message); }
+  catch (e) { toast(e.message); }
 }
 let viewerUrl = null;
 function showBlob(blob, name) {
@@ -2080,7 +2127,7 @@ function carpetesHTML() {
   const ara = feinaActual();
   return `<div class="carps">${carps().map(a => {
     const x = ara.filter(y => carpDe(y.t) === a), p = x.filter(y => !y.s.done), tard = p.filter(y => y.grup === 'tard').length, avui = p.filter(y => y.grup === 'avui').length;
-    return `<a class="carp" href="#carpeta-${carpSlug(a)}" style="--c:${areaCol(a)}"><span class="cf">${ic(carpIco(a))}</span><span><b>${esc(a)}</b><small>${p.length ? [tard ? `<em>${tard} tard</em>` : '', avui ? `${avui} per avui` : '', pl(p.length, 'pendent', 'pendents')].filter(Boolean).join(' · ') : x.length ? 'Tot fet' : 'Cap tasca'}</small></span></a>`;
+    return `<a class="carp" href="#carpeta-${carpSlug(a)}" style="--c:${areaCol(a)}"><span class="cf">${carpIco(a) === 'folder' ? '' : ic(carpIco(a))}</span><span><b>${esc(a)}</b><small>${p.length ? [tard ? `<em>${tard} tard</em>` : '', avui ? `${avui} per avui` : '', pl(p.length, 'pendent', 'pendents')].filter(Boolean).join(' · ') : x.length ? 'Tot fet' : 'Cap tasca'}</small></span></a>`;
   }).join('')}${isAdmin() ? `<button class="carp nova" data-act="new-carp"><span class="cf">${ic('plus')}</span><span><b>Nova carpeta</b></span></button>` : ''}</div>`;
 }
 VIEWS.carpeta = () => {

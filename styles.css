@@ -62,7 +62,7 @@ svg.i.fill { fill: currentColor; }
 .avatar:hover { border-color: var(--or); }
 
 /* ---------- Pestanyes (a baix, totes les mides) ---------- */
-.tabbar { position: fixed; inset: auto 0 0 0; z-index: 30; display: flex; justify-content: center; gap: 4px; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); background: color-mix(in srgb, var(--paper) 88%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-top: 1px solid var(--line); }
+.tabbar { position: fixed; inset: auto 0 0 0; z-index: 30; display: flex; justify-content: center; gap: 4px; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); background: var(--paper); border-top: 1px solid var(--line); }
 .tabbar a { flex: 1; max-width: 140px; display: grid; justify-items: center; gap: 3px; padding: 6px 4px; border-radius: 14px; color: var(--graph); text-decoration: none; font-size: 11.5px; font-weight: 600; position: relative; }
 .tabbar a .i { width: 24px; height: 24px; }
 .tabbar a:hover { color: var(--ink); }
@@ -133,7 +133,7 @@ h3 { font: 700 16px/1.2 var(--body); margin: 0 0 8px; }
 .ibtn .i { width: 19px; height: 19px; }
 
 /* ---------- Etiquetes ---------- */
-.tape { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 99px; font: 600 12.5px/1.3 var(--body); background: var(--line2); color: var(--ink); white-space: nowrap; }
+.tape { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 6px; font: 600 12.5px/1.3 var(--body); background: var(--line2); color: var(--ink); white-space: nowrap; }
 button.tape { border: 0; cursor: pointer; min-height: 30px; }
 .t-or { background: var(--or); color: var(--ink); }
 .t-ink { background: var(--ink); color: #fff; }
@@ -182,7 +182,8 @@ button.tape { border: 0; cursor: pointer; min-height: 30px; }
 .row .r { text-align: right; white-space: nowrap; }
 .row .amt { font: 800 18px var(--body); letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
 .urg { width: 6px; align-self: stretch; border-radius: 3px; background: var(--line); }
-.urg.Urgent { background: var(--bad); } .urg.Alta { background: var(--or); } .urg.Normal { background: var(--gold); } .urg.Baixa { background: var(--line); }
+/* La franja només surt quan vol dir alguna cosa: urgent (vermell) o alta (taronja) */
+.urg.Urgent { background: var(--bad); } .urg.Alta { background: var(--or); } .urg.Normal, .urg.Baixa { background: transparent; }
 
 /* ---------- Alertes ---------- */
 .alerts { display: grid; gap: 8px; }
@@ -313,7 +314,7 @@ td.none { color: #BBB4AA; text-align: center; }
 
 /* ---------- Diàlegs ---------- */
 dialog { border: 0; border-radius: var(--r); padding: 0; width: min(660px, 96vw); max-height: 94vh; box-shadow: 0 24px 64px rgba(0,0,0,.3); color: var(--ink); background: var(--paper); }
-dialog::backdrop { background: rgba(22,21,20,.5); backdrop-filter: blur(2px); }
+dialog::backdrop { background: rgba(22,21,20,.55); }
 dialog form { display: flex; flex-direction: column; max-height: 94vh; }
 .mh { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 16px 14px 12px 22px; flex: none; }
 .mh h2 { margin: 0; font-size: 22px; }
@@ -633,3 +634,20 @@ body[data-sp=m][data-logo=orig] .tabbar a.active .count { background: var(--ink)
 
 .connect .hero-logo.crop { aspect-ratio: 340 / 121; overflow: hidden; }
 .hero-logo.crop img { display: block; width: 100%; height: auto; }
+
+/* ---- Revisió: avisos fixos, icona d'estrella, mida dels botons al mòbil ---- */
+.avis { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; align-items: start; padding: 14px 16px; border-radius: var(--r-m); background: var(--bad-l); color: var(--ink); cursor: default; }
+.avis .ai { width: 26px; height: 26px; border-radius: 9px; display: grid; place-items: center; background: var(--paper); color: var(--bad); }
+.avis .ai .i { width: 14px; height: 14px; stroke-width: 2.6; }
+.avis b { display: block; font-weight: 700; }
+.avis span.x { font-size: 14px; color: var(--graph); }
+.i.stari { width: 16px; height: 16px; color: var(--or-d); fill: currentColor; vertical-align: -2px; margin-right: 4px; }
+.sync { min-width: 44px; min-height: 44px; justify-content: center; }
+@media (max-width: 760px) {
+  .btn.sm { min-height: 44px; }
+  .seg { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+  .seg::-webkit-scrollbar { display: none; }
+  .seg button { min-height: 44px; flex: none; }
+  .back { min-height: 44px; }
+  .sec-h a, .sec-h button.link { padding: 10px 0; margin: -10px 0; }
+}
