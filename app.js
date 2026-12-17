@@ -445,6 +445,8 @@ function analysis() {
   const out = [];
   const urgent = openInc().filter(i => i.urgencia === 'Urgent');
   if (urgent.length) out.push({ lvl: 'bad', t: `${pl(urgent.length, 'incidència urgent', 'incidències urgents')} per resoldre`, x: urgent.slice(0, 2).map(i => esc(i.titol)).join(' · '), h: 'incidencies' });
+  const fora = openInc().filter(i => i.prevista && i.prevista < today());
+  if (fora.length) out.push({ lvl: 'bad', t: `${pl(fora.length, 'incidència fora de termini', 'incidències fora de termini')}`, x: fora.slice(0, 2).map(i => `${esc(i.titol)} (${fmtDate(i.prevista)})`).join(' · '), h: 'incidencies' });
   const old = openInc().filter(i => i.creat && days(i.creat, today()) > 7);
   if (old.length) out.push({ lvl: 'warn', t: `${pl(old.length, 'incidència oberta', 'incidències obertes')} fa més d'una setmana`, x: old.slice(0, 2).map(i => esc(i.titol)).join(' · '), h: 'incidencies' });
   if (!isAdmin()) return out;
@@ -622,8 +624,8 @@ function incRows(list, opts = {}) {
   if (!list.length) return emptyBox(opts.emptyT || 'Cap incidència', opts.empty || 'No hi ha res pendent. Bona feina!', opts.btn ?? `<button class="btn or" data-act="new-inc">${ic('plus')}Avisar incidència</button>`);
   return `<div class="rows">${list.map(i => `<a class="row" href="#incidencia-${i.id}">
     <span class="urg ${esc(i.urgencia || 'Normal')}"></span>
-    <span><span class="t">${esc(i.titol)}</span><div class="m">${[i.zona, i.assignat ? 'Per a ' + i.assignat : 'Sense assignar', i.prevista && i.estat !== 'Feta' ? 'Prevista el ' + fmtDate(i.prevista) : '', ago(i.creat)].filter(Boolean).map(esc).join(' · ')}${(i.fotos || []).length ? ' · ' + ic('camera').replace('class="i ', 'style="width:15px;height:15px;vertical-align:-2px" class="i ') : ''}</div></span>
-    <span class="r"><span class="tape ${EST_T[i.estat] || ''}">${esc(i.estat || 'Pendent')}</span></span></a>`).join('')}</div>`;
+    <span><span class="t">${esc(i.titol)}</span><div class="m">${[i.zona, i.assignat ? 'Per a ' + i.assignat : 'Sense assignar', i.prevista && i.estat !== 'Feta' ? (i.prevista < today() ? 'Fora de termini (' + fmtDate(i.prevista) + ')' : 'Fins al ' + fmtDate(i.prevista)) : '', ago(i.creat)].filter(Boolean).map(esc).join(' · ')}${(i.fotos || []).length ? ' · ' + ic('camera').replace('class="i ', 'style="width:15px;height:15px;vertical-align:-2px" class="i ') : ''}</div></span>
+    <span class="r">${i.prevista && i.estat !== 'Feta' && i.prevista < today() ? '<span class="tape t-red">Fora de termini</span>' : `<span class="tape ${EST_T[i.estat] || ''}">${esc(i.estat || 'Pendent')}</span>`}</span></a>`).join('')}</div>`;
 }
 function despesesTable(list, opts = {}) {
   if (!list.length) return emptyBox('Cap despesa', opts.empty || 'Encara no hi ha cap despesa aquí.', `<button class="btn or" data-act="new-despesa">${ic('plus')}Nova factura</button>`);
@@ -844,7 +846,7 @@ VIEWS.incidencia = () => {
   const mats = db.materials.filter(m => m.incidenciaId === i.id);
   return `${back('incidencies', 'Incidències')}
     <div class="inc-head"><span class="tape ${URG_T[i.urgencia] || ''}">${esc(i.urgencia || 'Normal')}</span><span class="tape ${EST_T[i.estat] || ''}">${esc(i.estat || 'Pendent')}</span>${i.zona ? `<span class="tape">${esc(i.zona)}</span>` : ''}</div>
-    ${ph(esc(i.titol), `Avisada per ${esc(i.creatPer || '—')} · ${ago(i.creat)}${i.assignat ? ` · Assignada a <b>${esc(i.assignat)}</b>` : ' · Sense assignar'}`, `<button class="btn line keep" data-act="edit-inc" data-id="${i.id}">${ic('edit')}Editar</button>`)}
+    ${ph(esc(i.titol), `Avisada per ${esc(i.creatPer || '—')} · ${ago(i.creat)}${i.assignat ? ` · Assignada a <b>${esc(i.assignat)}</b>` : ' · Sense assignar'}${i.prevista && i.estat !== 'Feta' ? (i.prevista < today() ? ` · <span class="up">Fora de termini des del ${fmtDate(i.prevista)}</span>` : ` · Fins al <b>${fmtDate(i.prevista)}</b>`) : ''}`, `<button class="btn line keep" data-act="edit-inc" data-id="${i.id}">${ic('edit')}Editar</button>`)}
     <div class="cols-2">
       <div>
         ${i.descripcio ? `<p style="white-space:pre-wrap;margin-top:0">${esc(i.descripcio)}</p>` : ''}
@@ -1415,7 +1417,7 @@ function formIncidencia(id) {
       { k: 'titol', l: 'Què passa?', req: true, ph: 'Ex.: Presa fluixa a la via groga' },
       { k: 'zona', l: 'On?', half: true, list: zones, ph: 'Zona o sala' },
       ...(isAdmin() ? [{ k: 'assignat', l: 'Qui se n\'encarrega?', t: 'select', half: true, opts: () => [['', '— Ningú encara —'], ...team().map(n => [n, n === me() ? `${n} (jo)` : n])] },
-        { k: 'prevista', l: 'Dia previst per fer-la', t: 'date', half: true, hint: 'Surt al calendari de manteniment.' }] : []),
+        { k: 'prevista', l: 'Data límit per fer-la', t: 'date', half: true, hint: 'Fins quan es pot fer. Surt al calendari i avisa si passa.' }] : []),
       { k: 'urgencia', l: 'Urgència', t: 'radios', opts: () => URG },
       { k: 'descripcio', l: 'Detalls', t: 'textarea', ph: 'Explica què has vist i si cal tancar alguna zona.' }
     ],
@@ -2219,7 +2221,7 @@ VIEWS.calendari = () => {
     <div class="cal-bar"><div class="period"><button class="ibtn" data-act="cal-m" data-v="-1" aria-label="Mes anterior">${ic('back')}</button><div class="label">${MONTHS_LONG[m - 1]} ${y}</div><button class="ibtn" data-act="cal-m" data-v="1" aria-label="Mes següent">${ic('next')}</button>${btn('cal-m', 'Avui', 'line sm', '', 'data-v="0"')}</div>
       <div class="toolbar">${areaSel('area', f.area)}<button class="chip ${f.meves ? 'on' : ''}" data-act="tk-meves">Per a mi</button></div></div>
     <div class="cal-w"><div class="cal"><div class="cal-h">${DIES.map(d => `<span>${d[1]}</span>`).join('')}</div><div class="cal-g">${cells}</div>
-      ${man ? `<p class="cal-l">${carps().map(a => `<span style="--c:${areaCol(a)}">${esc(a)}</span>`).join('')}<span style="--c:var(--ink)">${carps().length ? 'Sense carpeta' : 'Tasca'}</span><span style="--c:var(--bad)">Incidència amb dia previst</span></p>` : `<p class="cal-l">${areesR().map(a => `<span style="--c:${areaCol(a)}">${esc(a)}</span>`).join('')}</p>`}</div>
+      ${man ? `<p class="cal-l">${carps().map(a => `<span style="--c:${areaCol(a)}">${esc(a)}</span>`).join('')}<span style="--c:var(--ink)">${carps().length ? 'Sense carpeta' : 'Tasca'}</span><span style="--c:var(--bad)">Data límit d'una incidència</span></p>` : `<p class="cal-l">${areesR().map(a => `<span style="--c:${areaCol(a)}">${esc(a)}</span>`).join('')}</p>`}</div>
     <section class="cal-day"><h2>${c.d === av ? 'Avui, ' : ''}${DIES_L[sd.getDay()].toLowerCase()} ${sd.getDate()}</h2>
       ${buit ? `<p class="muted">No hi ha res previst.</p>` : ''}
       ${x.inc.length ? incRows(x.inc) : ''}${taskRows(x.altres)}
