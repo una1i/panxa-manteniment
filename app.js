@@ -27,7 +27,7 @@ const CAND_CHECK = [['comptes', "He parlat amb qui porta els comptes d'empresa"]
 const isOficial = p => !p?.estat || p.estat === 'Oficial';
 const candidats = () => db.proveidors.filter(p => !isOficial(p));
 const checkCount = p => CAND_CHECK.filter(([k]) => p.check && p.check[k]).length;
-const DEFAULT_AREES = ['Monitors', 'Recepció', 'Bar', 'Neteja', 'Competicions i esdeveniments'];
+const DEFAULT_AREES = ['Monitors', 'Recepció', 'Bar', 'Neteja', 'Esdeveniments'];
 const COLLS = ['incidencies', 'proveidors', 'productes', 'preus', 'despeses', 'projectes', 'materials', 'tasques', 'registres'];
 const LIBS = {
   pdf: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
@@ -175,7 +175,7 @@ function normalize(raw) {
     ['categories', 'equip', 'zones', 'arees'].forEach(k => { if (!Array.isArray(d.config[k])) d.config[k] = k === 'categories' ? [...DEFAULT_CATS] : k === 'arees' ? [...DEFAULT_AREES] : []; });
     if (!d.config.categories.length) d.config.categories = [...DEFAULT_CATS];
     /* Carpetes reanomenades */
-    const REN = { 'Monitors i cursos': 'Monitors', 'Recepció i botiga': 'Recepció', 'Recepció i bar': 'Recepció' }, nou = x => REN[x] || x;
+    const REN = { 'Monitors i cursos': 'Monitors', 'Recepció i botiga': 'Recepció', 'Recepció i bar': 'Recepció', 'Competicions i esdeveniments': 'Esdeveniments' }, nou = x => REN[x] || x;
     d.config.arees = [...new Set(d.config.arees.flatMap(x => x === 'Recepció i botiga' || x === 'Recepció i bar' ? ['Recepció', 'Bar'] : [nou(x)]))];
     ['tasques', 'despeses'].forEach(c => (d[c] || []).forEach(x => { if (REN[x.area]) x.area = REN[x.area]; }));
     (d.proveidors || []).forEach(p => { if (Array.isArray(p.arees)) p.arees = p.arees.map(nou); });
