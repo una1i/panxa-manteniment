@@ -199,6 +199,13 @@ function saveLocal() {
 
 /* ================= SINCRONITZACIÓ ================= */
 const QKEY = () => 'panxa-cua:' + (session?.url || '');
+/* Aparells que van entrar amb una adreça antiga del full: passen a la bona sense perdre els canvis pendents */
+if (FULL_URL && session && session.url && session.url !== FULL_URL) {
+  try {
+    ['panxa-cua:', 'panxa-no-desats:'].forEach(p => { const v = localStorage.getItem(p + session.url); if (v && !localStorage.getItem(p + FULL_URL)) localStorage.setItem(p + FULL_URL, v); localStorage.removeItem(p + session.url); });
+  } catch (e) { }
+  session.url = FULL_URL; saveSession();
+}
 const sync = { srv: null, queue: [], failed: [], busy: false, status: 'ok', timer: null };
 /* Còpia del que diu el full, per enviar només els camps que hem canviat */
 let base = new Map();
