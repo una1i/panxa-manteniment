@@ -617,8 +617,9 @@ function renderChrome() {
     tb.dataset.built = '1';
     tb.innerHTML = `<div class="in"><a class="brand" href="#inici"><img class="brand-x" src="img/logo-pxb-blanc.png" alt="PXB"><div><div class="brand-name"></div><div class="brand-sub">La Panxa del Bou</div></div></a><div class="spsw" role="group" aria-label="Canviar d'espai"><button data-act="space" data-v="r">Tasques</button><button data-act="space" data-v="m">Manteniment</button></div>
       <div class="srch"><label class="sbox">${ic('search')}<input id="gsearch" type="search" placeholder="Busca a tota la web…" autocomplete="off" aria-label="Cercar a tota la web"></label><div class="res" id="gres" hidden></div></div>
-      <div class="tb-r"><button class="sync" data-act="sync-now" aria-label="Estat de la sincronització"></button><a href="#personalitza" class="avatar pers" id="tbPers" aria-label="Personalitza" title="Personalitza">${ic('edit')}</a><a href="#config" class="avatar" id="tbAvatar" aria-label="El meu perfil"></a></div></div>`;
+      <div class="tb-r"><button class="tb-cerca" id="tbCerca" aria-label="Cercar" aria-expanded="false">${ic('search')}</button><button class="sync" data-act="sync-now" aria-label="Estat de la sincronització"></button><a href="#personalitza" class="avatar pers" id="tbPers" aria-label="Personalitza" title="Personalitza">${ic('edit')}</a><a href="#config" class="avatar" id="tbAvatar" aria-label="El meu perfil"></a></div></div>`;
     bindSearch();
+    $('#tbCerca').onclick = () => { const on = document.body.classList.toggle('cerca'); $('#tbCerca').setAttribute('aria-expanded', on); if (on) $('#gsearch').focus(); };
   }
   $('.brand-name').textContent = nomEsp(sp);
   document.title = nomEsp(sp) + ' · La Panxa del Bou';
@@ -630,7 +631,7 @@ function renderChrome() {
   $('#tabbar').innerHTML = tabs.map(k => { const [, l, i] = all[k]; return `<a href="#${k}" class="${cur === k ? 'active' : ''}">${ic(i)}<span>${l}</span>${count(k)}</a>`; }).join('') +
     `<a href="#mes" class="${tabs.includes(cur) ? '' : 'active'}">${ic('more')}<span>Més</span></a>`;
   fab.hidden = false;
-  if (!fab.innerHTML) fab.innerHTML = ic('plus');
+  if (!fab.innerHTML) fab.innerHTML = ic('plus') + '<span>Nou</span>';
   const items = isAdmin() && sp === 'r'
     ? [['new-tk', 'check', 'Nova tasca', 'Per a algú o per a tot l\'equip'], ['new-despesa', 'receipt', 'Nova factura', 'Foto o PDF, es llegeix sola'], ['new-preu', 'tag', 'Nou preu', ''], ['new-prov', 'truck', 'Nou proveïdor', ''], ['new-inc', 'alert', 'Avisar avaria', 'Passa a Manteniment']]
     : isAdmin()
@@ -781,13 +782,26 @@ async function migrateLocal(local) {
 }
 
 /* ---------- INICI ---------- */
+/* Pantalla principal: data, títol i (si cal) el comptador del dia */
+const dataLlarga = (d = new Date()) => { const m = MONTHS_LONG[d.getMonth()]; return `${DIES_L[d.getDay()]} ${d.getDate()} ${/^[aeiou]/.test(m) ? "d'" : 'de '}${m}`; };
+function capInici(titol, dreta = '', barra = null) {
+  const frase = ESPS(esp()).frase || '';
+  return `<section class="hoy"><p class="ey">${esc(dataLlarga())}</p><div class="hoy-t"><h1>${titol}</h1>${dreta ? `<span class="hoy-r">${dreta}</span>` : ''}</div>
+    ${barra == null ? '' : `<div class="hoy-bar"><div style="width:${barra.toFixed(1)}%"></div></div>`}${frase ? `<p class="sub2">${esc(frase)}</p>` : ''}</section>`;
+}
+/* La primera avaria oberta, només si n'hi ha: vermella si és urgent o alta */
+function franjaAvaria(open) {
+  const top = open[0]; if (!top) return '';
+  const greu = ['Urgent', 'Alta'].includes(top.urgencia);
+  const k = (top.urgencia === 'Urgent' ? 'Avaria urgent' : greu ? 'Avaria important' : 'Avaria oberta') + (open.length > 1 ? ` · 1 de ${open.length} obertes` : '');
+  return `<a class="franja ${greu ? 'bad' : ''}" href="#incidencia-${top.id}"><span class="fi">${ic('alert')}</span><span class="fx"><span class="fk">${k}</span><b>${esc(top.titol)}</b><span class="fm">${[top.zona, top.assignat ? 'Per a ' + top.assignat : 'Sense assignar', ago(top.creat)].filter(Boolean).map(esc).join(' · ')}</span></span>${ic('next')}</a>`;
+}
 function avuiHTML() {
   const tot = feinaActual().filter(x => x.grup === 'avui' || x.grup === 'tard'), pend = tot.filter(x => !x.s.done);
   pend.sort((a, b) => (b.s.qui === me()) - (a.s.qui === me()));
   if (!tot.length) return '';
-  return `<section class="sec" style="margin:0 0 24px"><div class="sec-h"><h2>Tasques d'avui</h2><a href="#tasques">Totes</a></div>
-    <div class="tk-prog"><b>${tot.length - pend.length} de ${tot.length} fetes</b><div class="progress"><div style="width:${((tot.length - pend.length) / tot.length * 100).toFixed(1)}%"></div></div></div>
-    ${taskRows(pend.slice(0, 5), '<p class="muted" style="margin:0">Tot el d\'avui està fet.</p>')}${pend.length > 5 ? `<p class="small" style="margin:10px 0 0"><a href="#tasques">Veure les ${pend.length} pendents</a></p>` : ''}</section>`;
+  return `<section class="sec"><div class="sec-h"><h2>Per fer avui</h2><a href="#tasques">Totes</a></div>
+    ${taskRows(pend.slice(0, 6), '<p class="muted" style="margin:0">Tot el d\'avui està fet.</p>')}${pend.length > 6 ? `<p class="small" style="margin:10px 0 0"><a href="#tasques">Veure les ${pend.length} pendents</a></p>` : ''}</section>`;
 }
 VIEWS.inici = () => {
   if (esp() === 'm') lastAlerts = analysis();
@@ -809,36 +823,28 @@ VIEWS.inici = () => {
   const star = generalStar();
   const quick = `<div class="quick">${qb('new-despesa', 'receipt', 'Nova factura', true)}${qb('new-inc', 'alert', 'Incidència')}${qb('new-preu', 'tag', 'Nou preu')}${qb('new-tk', 'check', 'Nova tasca')}</div>`;
   const sub = `${mes[0].toUpperCase() + mes.slice(1)} ${now.getFullYear()} · ${pl(open.length, 'incidència oberta', 'incidències obertes')}`;
-  if (empty) return `${hello(sub)}${quick}
+  if (empty) return `${capInici(esc(nomEsp(esp())))}${franjaAvaria(open)}
     <section class="sec"><h2>Comença en 3 passos</h2><div class="steps">
       <div class="step"><div class="n">1</div><h3>L'equip</h3><p>A Configuració, posa els noms de l'equip i les zones del rocòdrom, i envia'ls l'enllaç per entrar.</p><a class="btn line sm" href="#config">Configuració</a></div>
       <div class="step"><div class="n">2</div><h3>Proveïdors i preus</h3><p>Apunta el que et dona cada comercial per al mateix producte i la web els compara.</p><button class="btn line sm" data-act="new-preu">${ic('plus')}Preu</button></div>
       <div class="step"><div class="n">3</div><h3>Factures</h3><p>Puja la foto o el PDF: llegeix data, total, IVA i número sola.</p><button class="btn or sm" data-act="new-despesa">${ic('plus')}Factura</button></div>
     </div></section>`;
   const recent = [...dsp()].sort((a, b) => (b.data || '').localeCompare(a.data || '')).slice(0, 5);
-  return `${hello(sub)}
-    ${avuiHTML()}
-    <div class="home"><div>
-      <div class="stats">
-        ${stat('Aquest mes', eur(curM), diff == null ? 'sense dades del mes anterior' : `<span class="${diff > 0 ? 'up' : 'down'}">${pctTxt(diff)}</span> vs mes anterior`, true, 'receipt')}
-        ${stat('Pendent de pagar', eur(sum(pend, d => d.total)), pl(pend.length, 'factura', 'factures'), false, 'clip')}
-        ${stat('Aquest trimestre', eur(spentIn(periodRange(curPeriod('trimestre')))), '', false, 'chart')}
-        ${stat('Aquest any', eur(spentIn(periodRange(curPeriod('any')))), '', false, 'chart')}
-      </div>
-      ${quick}
-    </div><div>${reco}<section class="sec"><div class="sec-h"><h2>Les pròximes 2 setmanes</h2><a href="#calendari">Calendari</a></div>${proxHTML(14)}</section></div></div>
-    <div class="cols-2">
-      <section class="sec"><div class="sec-h"><h2>Anàlisi automàtic</h2></div>${alertsHTML(lastAlerts)}</section>
-      <div>
-        <section class="sec"><div class="sec-h"><h2>Proveïdor estrella</h2><a href="#proveidors">Rànquing</a></div>
-          ${star ? `<div class="star-band"><div class="star-badge">${ic('star', 'fill')}</div><div><div class="k">${star.manual ? 'Escollit per tu' : 'Automàtic: més productes al millor preu'}</div><div class="n">${esc(provName(star.id))}</div></div></div>`
-          : `<div class="empty" style="padding:24px">Afegeix preus de diferents proveïdors per saber qui és el millor.</div>`}
-        </section>
-        <section class="sec"><div class="sec-h"><h2>Últimes despeses</h2><a href="#despeses">Totes</a></div>
-          ${recent.length ? `<div class="rows">${recent.map(d => `<button class="row" data-act="edit-despesa" data-id="${d.id}" style="grid-template-columns:minmax(0,1fr) auto"><span><span class="t">${esc(provName(d.proveidorId) || d.concepte || '—')}</span><div class="m">${fmtDate(d.data)}${d.concepte ? ' · ' + esc(d.concepte) : ''}</div></span><span class="r amt">${eur(d.total)}</span></button>`).join('')}</div>` : '<p class="muted">Encara no n\'hi ha.</p>'}
-        </section>
-      </div>
-    </div>`;
+  const nFact = dsp().filter(d => (d.data || '').slice(0, 7) === ymd(now).slice(0, 7)).length;
+  const comp = diff == null ? 'Sense dades del mes anterior' : `${eur(Math.abs(curM - prevM))} ${curM >= prevM ? 'més' : 'menys'} que el mes anterior`;
+  return `${capInici(esc(nomEsp(esp())))}
+    ${franjaAvaria(open)}
+    <section class="sec"><div class="mes-box">
+      <div class="sec-h"><h2>Despesa de ${esc(mes)}</h2><a href="#informes">Informes</a></div>
+      <p class="mes-n">${eur(curM)}</p>
+      <p class="mes-h">${comp} · ${pl(nFact, 'factura', 'factures')}</p>
+      ${pend.length ? `<a class="mes-p" href="#despeses"><span class="dot warn"></span><span>Pendent de pagar: <b>${eur(sum(pend, d => d.total))}</b> · ${pl(pend.length, 'factura', 'factures')}</span>${ic('next')}</a>` : ''}
+    </div></section>
+    <section class="sec"><h2>Per revisar</h2>${alertsHTML(lastAlerts)}</section>
+    <section class="sec"><div class="sec-h"><h2>Pròxims dies</h2><a href="#calendari">Calendari</a></div>${proxHTML(14)}</section>
+    <section class="sec"><div class="sec-h"><h2>Últimes despeses</h2><a href="#despeses">Totes</a></div>
+      ${recent.length ? `<div class="rows">${recent.map(d => `<button class="row" data-act="edit-despesa" data-id="${d.id}" style="grid-template-columns:minmax(0,1fr) auto"><span><span class="t">${esc(provName(d.proveidorId) || d.concepte || '—')}</span><div class="m">${fmtDate(d.data)}${d.concepte ? ' · ' + esc(d.concepte) : ''}</div></span><span class="r amt">${eur(d.total)}</span></button>`).join('')}</div>` : '<p class="muted">Encara no n\'hi ha.</p>'}
+        </section>`;
 };
 
 /* ---------- CERCADOR GLOBAL ---------- */
@@ -1976,7 +1982,7 @@ VIEWS.personalitza = () => {
   return `${ph('Personalitza', `Estàs canviant <b>${esc(nomEsp(sp))}</b>. Per canviar l'altre espai, tria'l a dalt. Els canvis es desen sols i els veu tothom.`)}
     <div class="cols-2e"><section class="sec" style="margin-top:0"><h2>Aquest espai</h2><div class="sheet pad"><div class="fields" style="padding:0">
         <div class="field"><label for="peNom">Nom de l'espai</label><input id="peNom" data-pe="nom" maxlength="18" value="${esc(e.nom)}"></div>
-        <div class="field"><label for="peFrase">Frase sota la salutació</label><input id="peFrase" data-pe="frase" maxlength="90" value="${esc(e.frase || '')}" placeholder="La normal"></div>
+        <div class="field"><label for="peFrase">Frase sota el títol de l'inici</label><input id="peFrase" data-pe="frase" maxlength="90" value="${esc(e.frase || '')}" placeholder="La normal"></div>
         <div class="field"><span class="flabel">Color de la capçalera</span>${colorPick('peCol', e.col, CAP_COLS)}</div>
         <div class="field"><span class="flabel">Color dels botons</span>${colorPick('peAcc', okHex(e.acc || db.config.accent, '#FF6A13'), ACC_COLS)}<div class="hint">Si el color és molt fosc, s'aclareix perquè es llegeixi el text.</div></div>
       </div></div></section>
@@ -2317,14 +2323,15 @@ function iniciR(hello, qb) {
     if (pend.length) al.push({ lvl: 'warn', t: `${eur(sum(pend, d => d.total))} pendents de pagar`, x: pl(pend.length, 'factura', 'factures'), h: 'despeses', f: { estat: 'pendent' } });
   }
   const mine = open.filter(i => i.assignat === me());
+  const dia = feinaActual().filter(x => x.grup === 'avui' || x.grup === 'tard'), fetes = dia.filter(x => x.s.done).length;
   const quick = adm ? `${qb('new-tk', 'check', 'Nova tasca', true)}${qb('go', 'cal', 'Calendari', false, 'calendari')}${qb('go', 'chart', 'Control', false, 'control')}${qb('new-inc', 'alert', 'Avisar avaria')}`
     : `${qb('new-inc', 'alert', 'Avisar avaria', true)}${qb('go', 'cal', 'Calendari', false, 'calendari')}${qb('new-despesa', 'receipt', 'Pujar factura')}`;
-  return `${hello(adm ? 'Les tasques del rocòdrom i de l\'equip.' : 'Què cal fer avui al rocòdrom?')}
-    ${avuiHTML() || `<section class="sec" style="margin:0 0 24px">${emptyBox("No hi ha tasques per avui", adm ? 'Crea rutines com obrir, tancar o netejar i sortiran aquí cada dia.' : 'Quan n\'hi hagi, sortiran aquí.', adm ? `<button class="btn or" data-act="new-tk" data-v="rutina">${ic('plus')}Rutina</button>` : '')}</section>`}
-    <div class="quick" ${adm ? '' : 'style="grid-template-columns:repeat(3,minmax(0,1fr))"'}>${quick}</div>
-    <div class="cols-2"><section class="sec"><div class="sec-h"><h2>Els pròxims 7 dies</h2><a href="#calendari">Calendari</a></div>
+  return `${capInici('Avui', dia.length ? `<b>${fetes} de ${dia.length}</b> fetes` : '', dia.length ? fetes / dia.length * 100 : null)}
+    ${franjaAvaria(open)}
+    ${avuiHTML() || `<section class="sec">${emptyBox("No hi ha tasques per avui", adm ? 'Crea rutines com obrir, tancar o netejar i sortiran aquí cada dia.' : 'Quan n\'hi hagi, sortiran aquí.', adm ? `<button class="btn or" data-act="new-tk" data-v="rutina">${ic('plus')}Rutina</button>` : '')}</section>`}
+    <div class="cols-2"><section class="sec"><div class="sec-h"><h2>Pròxims dies</h2><a href="#calendari">Calendari</a></div>
       ${proxHTML(7)}</section>
-    ${adm ? `<section class="sec"><h2>Per revisar</h2>${alertsHTML(al)}</section>` : `<section class="sec"><div class="sec-h"><h2>Avaries avisades</h2><a href="#incidencies">Totes</a></div>${mine.length ? incRows(mine) : open.length ? incRows(open.slice(0, 4)) : '<p class="muted">Cap avaria oberta.</p>'}</section>`}</div>`;
+    ${adm ? `<section class="sec"><h2>Per revisar</h2>${alertsHTML(al)}</section>` : `<section class="sec"><div class="sec-h"><h2>${mine.length ? 'Avaries per a tu' : 'Altres avaries'}</h2><a href="#incidencies">Totes</a></div>${mine.length ? incRows(mine) : open.length > 1 ? incRows(open.slice(1, 5)) : '<p class="muted">Cap altra avaria oberta.</p>'}</section>`}</div>`;
 }
 
 /* ---------- CONTROL (responsable) ---------- */

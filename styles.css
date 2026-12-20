@@ -651,3 +651,130 @@ body[data-sp=m][data-logo=orig] .tabbar a.active .count { background: var(--ink)
   .back { min-height: 44px; }
   .sec-h a, .sec-h button.link { padding: 10px 0; margin: -10px 0; }
 }
+
+/* =====================================================================
+   Línia visual 4 · «taulell del rocòdrom»
+   Una sola família (Barlow, i la versió estreta per a títols, xifres i
+   etiquetes), llistes amb filets en lloc de targetes, i colors amb funció:
+   taronja = marca i acció principal · vermell = urgent · ambre = pendent.
+   ===================================================================== */
+:root { --body: 'Barlow', system-ui, -apple-system, 'Segoe UI', sans-serif; --hdr: 56px; }
+body { font: 16px/1.45 var(--body); }
+
+/* Capçalera compacta: logo, espais com a pestanyes, cercador en icona */
+.topbar { border-bottom: 0 !important; }
+.topbar .in { min-height: 56px; gap: 10px; }
+.brand-x { height: 22px; }
+@media (max-width: 760px) { .brand-x { height: 22px; } }
+.spsw { background: none; padding: 0; gap: 0; align-self: stretch; }
+.spsw button { min-height: 56px; padding: 0 10px; background: none !important; color: inherit; opacity: .62; font: 600 16px var(--cond); letter-spacing: .04em; text-transform: uppercase; box-shadow: none; }
+.spsw button[aria-pressed=true] { opacity: 1; box-shadow: inset 0 -3px 0 var(--or) !important; }
+.tb-cerca { display: none; width: 44px; height: 44px; border: 0; background: none; color: inherit; cursor: pointer; place-items: center; }
+.tb-cerca .i { width: 22px; height: 22px; }
+.avatar { width: 32px; height: 32px; background: #FFFFFF; color: var(--ink); border: 0; font: 700 15px var(--cond); }
+.avatar.pers { background: transparent; color: inherit; border: 1px solid currentColor; opacity: .7; }
+@media (max-width: 760px) {
+  .tb-cerca { display: grid; }
+  .topbar .srch { display: none; }
+  body.cerca .topbar .srch { display: block; position: absolute; left: 0; right: 0; top: 100%; max-width: none; margin: 0; padding: 8px 16px 12px; background: var(--cap, var(--ink)); }
+  body.cerca .res { left: 16px; right: 16px; }
+}
+
+/* Títols: mides contingudes */
+.ph h1 { font: 700 30px/1.1 var(--cond); letter-spacing: .005em; }
+.ph p { font-size: 15px; }
+h2 { font: 700 22px/1.2 var(--cond); letter-spacing: .01em; }
+h3 { font-weight: 600; }
+.sec { margin-top: 26px; }
+.sec > h2, .sec-h h2 { font: 600 13px/1.3 var(--cond); letter-spacing: .08em; text-transform: uppercase; color: var(--graph); margin: 0 0 8px; }
+.sec-h { margin-bottom: 8px; }
+.sec-h a, .sec-h button.link { color: var(--ink); padding: 10px 0; margin: -10px 0; }
+
+/* Pantalla principal */
+.hoy { padding: 2px 0 0; }
+.hoy .ey { margin: 0; font: 600 13px var(--cond); letter-spacing: .08em; text-transform: uppercase; color: var(--graph); }
+.hoy-t { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 2px; }
+.hoy h1 { margin: 0; font: 700 30px/1.1 var(--cond); }
+.hoy-r { font-size: 15px; color: var(--graph); white-space: nowrap; }
+.hoy-r b { color: var(--ink); font-weight: 600; }
+.hoy-bar { height: 4px; background: var(--line); margin-top: 10px; }
+.hoy-bar > div { height: 4px; background: var(--ink); }
+.hoy .sub2 { margin: 8px 0 0; color: var(--graph); font-size: 15px; }
+.franja { display: flex; align-items: center; gap: 12px; margin-top: 18px; background: var(--paper); border: 1px solid var(--line); text-decoration: none; color: var(--ink); padding-right: 12px; min-height: 72px; }
+.franja .fi { align-self: stretch; width: 44px; display: grid; place-items: center; background: var(--ink); color: #FFFFFF; flex: none; }
+.franja .fi .i { width: 22px; height: 22px; }
+.franja .fx { flex: 1; min-width: 0; padding: 10px 0; }
+.franja .fk { display: block; font: 600 12px var(--cond); letter-spacing: .08em; text-transform: uppercase; color: var(--graph); }
+.franja b { display: block; font-weight: 600; line-height: 1.3; }
+.franja .fm { display: block; font-size: 14px; color: var(--graph); }
+.franja > .i { color: var(--graph); flex: none; }
+.franja.bad { border-color: #E8C5C1; }
+.franja.bad .fi { background: var(--bad); }
+.franja.bad .fk { color: var(--bad); }
+.mes-box { background: var(--paper); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 14px 16px; }
+.mes-n { margin: 4px 0 0; font: 700 40px/1 var(--cond); font-variant-numeric: tabular-nums; }
+.mes-h { margin: 6px 0 0; font-size: 14px; color: var(--graph); }
+.mes-p { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line2); min-height: 36px; color: var(--ink); text-decoration: none; font-size: 15px; }
+.mes-p > span:nth-child(2) { flex: 1; }
+.mes-p b { font-weight: 600; }
+.mes-p .i { color: var(--graph); }
+.dot { width: 8px; height: 8px; flex: none; background: var(--graph); }
+.dot.warn { background: var(--gold); }
+
+/* Llistes amb filets en lloc de targetes */
+.rows { gap: 0; background: var(--paper); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.row { border: 0; border-bottom: 1px solid var(--line2); padding: 12px 14px; }
+.rows > .row:last-child { border-bottom: 0; }
+.row:hover { border-color: var(--line2); background: var(--soft); }
+.row .t { font-weight: 500; }
+.row .amt { font: 600 18px var(--cond); letter-spacing: 0; }
+.alerts { gap: 0; border-top: 1px solid var(--line); }
+.alert { background: transparent; border: 0; border-bottom: 1px solid var(--line); padding: 12px 0; grid-template-columns: 20px minmax(0, 1fr) 20px; }
+.alert:hover { border-color: var(--line); background: transparent; }
+.alert:hover b { text-decoration: underline; }
+.alert .ai { width: 20px; height: 20px; background: none !important; }
+.alert b { font-weight: 500; }
+.prox { border-top: 1px solid var(--line); }
+.prox .pd b { font: 700 20px var(--cond); }
+.prox .pd { font: 600 12px var(--cond); text-transform: uppercase; }
+.prox .t { font-weight: 500; }
+
+/* Xifres i etiquetes */
+.stat { border: 1px solid var(--line); }
+.stat.hot { background: var(--paper); color: var(--ink); border-color: var(--line); }
+.stat.hot .stat-l, .stat.hot .stat-h { color: var(--graph); }
+.stat-n { font: 700 32px/1 var(--cond); letter-spacing: 0; }
+.stat-l .i { color: var(--graph); }
+.tape { font: 600 13px var(--cond); letter-spacing: .04em; text-transform: uppercase; }
+.empty { border: 1px solid var(--line); }
+.empty strong { font: 700 20px var(--cond); letter-spacing: 0; }
+
+/* Botons: sense ombres; el taronja és per a l'acció principal */
+.btn, .cta { box-shadow: none !important; }
+.btn { font-weight: 600; }
+.fab { width: auto; height: 52px; padding: 0 20px 0 16px; display: flex; gap: 8px; box-shadow: none; font: 700 17px var(--cond); letter-spacing: .04em; text-transform: uppercase; }
+.fab .i { width: 20px; height: 20px; }
+.fab.open { box-shadow: none; }
+.fab-menu .qi { background: none; color: var(--ink); }
+
+/* Barra de baix: la secció activa en negre amb filet taronja */
+.tabbar { padding: 0 0 env(safe-area-inset-bottom); gap: 0; }
+.tabbar a { padding: 10px 4px 8px; font-size: 12px; }
+.tabbar a .i { width: 22px; height: 22px; }
+.tabbar a.active { color: var(--ink); background: none; box-shadow: inset 0 3px 0 var(--or); }
+.tabbar .count { background: var(--ink); color: #FFFFFF; font: 700 12px var(--cond); top: 6px; }
+/* Línia 4: ajustos de la capçalera i de les barres de cada espai */
+body[data-sp] .spsw { background: none; }
+body[data-sp] .spsw button, body[data-sp] .spsw button[aria-pressed=true] { background: none; color: var(--cap-t); }
+body[data-sp] .spsw button[aria-pressed=true] { box-shadow: inset 0 -3px 0 var(--cap-t) !important; }
+body[data-logo=orig] .spsw button[aria-pressed=true] { box-shadow: inset 0 -3px 0 var(--or) !important; color: #FFFFFF; }
+body[data-sp=m] .tabbar a.active, body[data-sp=m][data-capt=fosc] .tabbar a.active, body[data-sp=m][data-logo=orig] .tabbar a.active { background: none; color: var(--cap-t); opacity: 1; box-shadow: inset 0 3px 0 var(--cap-t); }
+body[data-sp=m][data-logo=orig] .tabbar a.active { box-shadow: inset 0 3px 0 var(--or); color: #FFFFFF; }
+body[data-sp=m] .tabbar .count, body[data-sp=m][data-logo=orig] .tabbar a.active .count { background: var(--cap-t); color: var(--cap); }
+@media (max-width: 760px) {
+  .topbar .in { flex-wrap: nowrap; padding: 0 6px 0 12px; gap: 6px; }
+  .brand-x { height: 20px; }
+  body[data-sp] .spsw button { max-width: none; padding: 0 7px; font-size: 14.5px; letter-spacing: .03em; overflow: visible; }
+  .tb-r { gap: 0; }
+  .topbar .sync { min-width: 32px; padding: 8px 4px; }
+}
