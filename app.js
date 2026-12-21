@@ -564,11 +564,11 @@ const state = {
   sp: (() => { try { const v = localStorage.getItem('panxa-espai'); return ['m', 'c'].includes(v) ? v : 'r'; } catch (e) { return 'r'; } })(), cal: { m: today().slice(0, 7), d: today() },
   cmp: [], per: curPeriod('mes')
 };
-const N = { contactes: ['contactes', 'Contactes', 'phone'], inici: ['inici', 'Inici', 'home'], calendari: ['calendari', 'Calendari', 'cal'], tasques: ['tasques', 'Tasques', 'check'], control: ['control', 'Control', 'chart'], incidencies: ['incidencies', 'Incidències', 'alert'], preus: ['preus', 'Preus', 'tag'], proveidors: ['proveidors', 'Proveïdors', 'truck'], pendents: ['pendents', 'Pendents de contactar', 'phone'], despeses: ['despeses', 'Despeses', 'receipt'], projectes: ['projectes', 'Projectes', 'folder'], material: ['material', 'Material', 'box'], informes: ['informes', 'Informes', 'chart'] };
+const N = { responsables: ['responsables', 'Responsables', 'user'], contactes: ['contactes', 'Contactes', 'phone'], inici: ['inici', 'Inici', 'home'], calendari: ['calendari', 'Calendari', 'cal'], tasques: ['tasques', 'Tasques', 'check'], control: ['control', 'Control', 'chart'], incidencies: ['incidencies', 'Incidències', 'alert'], preus: ['preus', 'Preus', 'tag'], proveidors: ['proveidors', 'Proveïdors', 'truck'], pendents: ['pendents', 'Pendents de contactar', 'phone'], despeses: ['despeses', 'Despeses', 'receipt'], projectes: ['projectes', 'Projectes', 'folder'], material: ['material', 'Material', 'box'], informes: ['informes', 'Informes', 'chart'] };
 const navDe = t => t.split(' ').map(k => N[k]);
 const NAV_M = navDe('inici incidencies calendari despeses tasques preus proveidors pendents projectes material informes');
 const NAV_C = navDe('inici contactes');
-const NAV_R = navDe('inici calendari tasques control proveidors preus despeses informes');
+const NAV_R = navDe('inici calendari tasques responsables control proveidors preus despeses informes');
 /* Menús personalitzats: noms, ordre i què s'amaga. config.menu = { r: [{k, nom, off}], m: [...] } */
 function menuDe(sp) {
   const def = sp === 'm' ? NAV_M : sp === 'c' ? NAV_C : NAV_R, cfg = (db.config.menu || {})[sp] || [], seen = new Set();
@@ -613,7 +613,7 @@ function renderChrome() {
   const nav = navAra(), sp = esp();
   document.body.dataset.sp = sp;
   pintaTema(sp);
-  const cur = NAV_OF[state.view] || state.view;
+  const cur = state.view === 'tasca' && esResp(TK(state.param.split('-')[0])) ? 'responsables' : NAV_OF[state.view] || state.view;
   const open = openInc().length;
   const tkN = pendentsAvui().length;
   const count = k => k === 'tasques' && tkN ? `<span class="count">${tkN}</span>` : k === 'incidencies' && open ? `<span class="count">${open}</span>` : '';
@@ -640,7 +640,7 @@ function renderChrome() {
   const items = isAdmin() && sp === 'c'
     ? [['new-cont', 'phone', 'Nou contacte', 'Impressió 3D, serigrafia, retolació…']]
     : isAdmin() && sp === 'r'
-    ? [['new-tk', 'check', 'Nova tasca', 'Per a algú o per a tot l\'equip'], ['new-despesa', 'receipt', 'Nova factura', 'Foto o PDF, es llegeix sola'], ['new-preu', 'tag', 'Nou preu', ''], ['new-prov', 'truck', 'Nou proveïdor', ''], ['new-inc', 'alert', 'Avisar avaria', 'Passa a Manteniment']]
+    ? [['new-tk', 'check', 'Nova tasca', 'Per a algú o per a tot l\'equip'], ['new-resp', 'user', 'Tasca de responsables', 'Encàrrecs que no veu l\'equip'], ['new-despesa', 'receipt', 'Nova factura', 'Foto o PDF, es llegeix sola'], ['new-preu', 'tag', 'Nou preu', ''], ['new-prov', 'truck', 'Nou proveïdor', ''], ['new-inc', 'alert', 'Avisar avaria', 'Passa a Manteniment']]
     : isAdmin()
     ? [['new-tk', 'check', 'Tasca de manteniment', 'Només la veuen els responsables'], ['new-despesa', 'receipt', 'Nova factura', 'Foto o PDF, es llegeix sola'], ['new-inc', 'alert', 'Avisar incidència', 'Avaria o feina pendent'], ['new-preu', 'tag', 'Nou preu', "Pressupost d'un comercial"], ['new-mat', 'box', 'Material utilitzat', 'Què has gastat i on'], ['new-prov', 'truck', 'Nou proveïdor', ''], ['new-proj', 'folder', 'Nou projecte', '']]
     : [['new-inc', 'alert', 'Avisar avaria', 'Amb foto, si pots'], ['new-mat', 'box', 'Apuntar material', 'Què has gastat i on'], ['new-despesa', 'receipt', 'Pujar factura', 'Foto o PDF del tiquet']];
@@ -1019,6 +1019,7 @@ VIEWS.proveidor = () => {
         <td class="num" data-l="Millor">${eur(best.preu)}<div class="s">${esc(provName(best.proveidorId))}</div></td>
         <td data-l="Diferència">${n === 1 ? '<span class="tape">únic</span>' : best.proveidorId === p.id ? '<span class="tape t-ok">el més barat</span>' : `<span class="tape t-bad">${pctTxt(d)}</span>`}</td></tr>`; }).join('')}</tbody></table></div>` : emptyBox('Sense preus', "Encara no tens cap preu d'aquest proveïdor.")}
     </section>
+    ${feinesFa(p)}
     <section class="sec"><h2>Factures</h2>${despesesTable(db.despeses.filter(d => d.proveidorId === p.id))}</section>
     <p style="margin-top:24px"><button class="btn danger sm" data-act="del-prov" data-id="${p.id}">${ic('trash')}Esborrar proveïdor</button></p>`;
 };
@@ -1166,6 +1167,7 @@ VIEWS.contacte = () => {
       </div>
       <section class="sec"><div class="sec-h"><h2>Seguiment</h2><button class="link" data-act="cont-nota" data-id="${c.id}">＋ Apuntar</button></div>
         ${hist.length ? `<ul class="timeline">${hist.map(h => `<li><div class="w"><b>${esc(h.tipus || 'Nota')}</b> · ${esc(h.per || '')} · ${ago(h.t)}</div><div class="tx">${esc(h.tx)}</div></li>`).join('')}</ul>` : '<p class="muted small">Apunta les trucades, els correus i els encàrrecs que hi facis.</p>'}
+        ${feinesFa(c)}
         <p style="margin-top:18px"><button class="btn danger sm" data-act="del-cont" data-id="${c.id}">${ic('trash')}Esborrar contacte</button></p>
       </section>
     </div>`;
@@ -1213,6 +1215,35 @@ function formPressupost(c) {
     }
   });
 }
+
+/* ---------- RESPONSABLES (dins de Tasques) ---------- */
+const quiFaOpts = () => [['', '— Encara no ho sabem —'],
+  ...contactes().sort((a, b) => a.nom.localeCompare(b.nom, 'ca')).map(c => [c.id, `${c.nom}${c.cat ? ' · ' + c.cat : ''} (contacte)`]),
+  ...db.proveidors.filter(isOficial).sort((a, b) => a.nom.localeCompare(b.nom, 'ca')).map(p => [p.id, `${p.nom} (proveïdor)`])];
+function quiFaHTML(t) {
+  const c = quiFa(t);
+  if (!c) return `<div class="cont-link"><span class="tiny">Qui ens ho fa</span><span class="muted" style="flex:1">Encara no ho sabem</span><button class="btn line sm" data-act="edit-tk" data-id="${t.id}">${ic('edit')}Triar</button></div>`;
+  const tel = c.telefon ? `<a class="btn line sm" href="tel:${esc(c.telefon.replace(/\s/g, ''))}">${ic('phone')}Trucar</a>` : '';
+  return `<div class="cont-link"><span class="tiny">Qui ens ho fa · ${esC(c) ? 'contacte' : 'proveïdor'}</span><a href="#${esC(c) ? 'contacte' : 'proveidor'}-${c.id}"><b>${esc(c.nom)}</b>${c.cat || c.ofereix ? ` · ${esc(c.cat || c.ofereix)}` : ''}</a>${tel}</div>`;
+}
+function feinesFa(c) {
+  const ts = db.tasques.filter(t => esResp(t) && t.quiFaId === c.id);
+  if (!ts.length) return '';
+  return `<section class="sec"><h2>Feines que ens fa</h2>${taskRows(ts.map(t => ({ t, per: perKey(t), s: estatTasca(t, perKey(t)), grup: '' })))}</section>`;
+}
+VIEWS.responsables = () => {
+  const f = state.resp || 'pendents', q = qOf();
+  const totes = db.tasques.filter(t => esResp(t) && t.tipus !== 'plantilla' && hit(q, t.titol, t.notes, t.zona, quiFa(t)?.nom));
+  const rows = totes.map(t => ({ t, per: perKey(t), s: estatTasca(t, perKey(t)), grup: '' }));
+  const pend = rows.filter(x => !x.s.done).sort((a, b) => (a.t.limit || '9').localeCompare(b.t.limit || '9')), fetes = rows.filter(x => x.s.done);
+  const qui = [...new Map(pend.map(x => quiFa(x.t)).filter(Boolean).map(c => [c.id, c])).values()];
+  return `${ph(nomV('responsables', 'Responsables'), 'Feines i encàrrecs que només veieu els responsables, amb qui us les fa.', `<button class="btn or" data-act="new-resp">${ic('plus')}Tasca</button>`)}
+    <div class="seg" role="group" aria-label="Filtre"><button class="${f === 'pendents' ? 'on' : ''}" data-act="resp-f" data-v="pendents">Pendents<span class="n">${pend.length}</span></button><button class="${f === 'fetes' ? 'on' : ''}" data-act="resp-f" data-v="fetes">Fetes<span class="n">${fetes.length}</span></button></div>
+    <div class="toolbar">${searchBox('Cerca feina o qui la fa…')}</div>
+    ${f === 'fetes' ? taskRows(fetes, emptyBox('Encara no n\'hi ha cap de feta', ''))
+      : taskRows(pend, emptyBox('Cap feina pendent', 'Apunta-hi els encàrrecs que no són de l\'equip: samarretes, impressions 3D, rètols, comandes…', `<button class="btn or" data-act="new-resp">${ic('plus')}Tasca</button>`))}
+    ${f === 'pendents' && qui.length ? `<section class="sec"><h2>Qui ens fa les feines pendents</h2><div class="rows">${qui.map(c => { const n = pend.filter(x => x.t.quiFaId === c.id).length; return `<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><a href="#${esC(c) ? 'contacte' : 'proveidor'}-${c.id}" style="color:inherit;text-decoration:none"><span class="t">${esc(c.nom)}</span><div class="m">${esC(c) ? 'Contacte' : 'Proveïdor'}${c.cat ? ' · ' + esc(c.cat) : ''} · ${pl(n, 'feina', 'feines')}</div></a>${c.telefon ? `<a class="btn line sm" href="tel:${esc(c.telefon.replace(/\s/g, ''))}">${ic('phone')}Trucar</a>` : '<span></span>'}</div>`; }).join('')}</div></section>` : ''}`;
+};
 
 /* ---------- DESPESES ---------- */
 const emptyF = () => ({ per: '', proj: '', prov: '', cat: '', estat: '', adj: '', area: '' });
@@ -2137,12 +2168,17 @@ const DIES = [[1, 'dl'], [2, 'dt'], [3, 'dc'], [4, 'dj'], [5, 'dv'], [6, 'ds'], 
 const TK = id => db.tasques.find(x => x.id === id);
 /* Dos espais: 'r' = Tasques (tot l'equip) i 'm' = Manteniment (responsable) */
 const MANT = 'Manteniment';
-const areesR = () => { const a = db.config.arees.filter(x => x !== MANT); return a.length ? a : DEFAULT_AREES; };
+/* Responsables: dins de Tasques, feines que només veuen els responsables (samarretes, impressions 3D…),
+   cadascuna amb el proveïdor o contacte que ens la fa */
+const RESP = 'Responsables';
+const esResp = t => t?.area === RESP;
+const quiFa = t => t?.quiFaId ? P(t.quiFaId) : null;
+const areesR = () => { const a = db.config.arees.filter(x => x !== MANT && x !== RESP); return a.length ? a : DEFAULT_AREES; };
 const arees = () => [MANT, ...areesR()];
 const esp = () => isAdmin() ? state.sp : 'r';
 const areaOf = x => x?.area || MANT;
 const areaDef = () => esp() === 'm' ? MANT : areesR()[0];
-const delEsp = x => (areaOf(x) === MANT) === (esp() === 'm');
+const delEsp = x => (areaOf(x) === MANT) === (esp() === 'm') && (isAdmin() || !esResp(x));
 const areesProv = p => p?.arees?.length ? p.arees : [MANT];
 const provEsp = p => !esC(p) && (esp() === 'm' ? areesProv(p).includes(MANT) : areesProv(p).some(a => a !== MANT));
 const dsp = () => db.despeses.filter(delEsp);
@@ -2246,7 +2282,7 @@ function taskRows(list, buit = '') {
   if (!list.length) return buit;
   return `<div class="rows">${list.map(({ t, per, s, grup }) => `<a class="row tk ${s.done ? 'fet' : ''}" href="#tasca-${t.id}${per === 'u' || per === perKey(t) ? '' : '-' + per}">
     <span class="tk-n ${s.done ? 'ok' : s.n ? 'mig' : s.tot === 1 ? 'u' : ''}">${s.done ? ic('check') : s.tot > 1 ? `${s.n}/${s.tot}` : ''}</span>
-    <span><span class="t">${esc(t.titol)}</span><div class="m">${[carpDe(t), t.zona, s.qui ? (s.qui === me() ? 'Per a tu' : 'Per a ' + s.qui) : esp() === 'm' ? '' : 'Oberta a tothom', t.tipus === 'puntual' ? (t.limit ? perLabel(t, per) : '') : perLabel(t, per)].filter(Boolean).map(esc).join(' · ')}</div></span>
+    <span><span class="t">${esc(t.titol)}</span><div class="m">${[carpDe(t), t.zona, s.qui ? (s.qui === me() ? 'Per a tu' : 'Per a ' + s.qui) : esp() === 'm' ? '' : (esResp(t) ? (quiFa(t) ? 'Ho fa ' + quiFa(t).nom : 'Encara no sabem qui ho fa') : 'Oberta a tothom'), t.tipus === 'puntual' ? (t.limit ? perLabel(t, per) : '') : perLabel(t, per)].filter(Boolean).map(esc).join(' · ')}</div></span>
     <span class="r">${s.done ? `<span class="tape t-ok">Feta</span>` : grup === 'tard' ? '<span class="tape t-red">Tard</span>' : ['Alta', 'Urgent'].includes(t.urgencia) ? `<span class="tape ${URG_T[t.urgencia]}">${esc(t.urgencia)}</span>` : s.n ? '<span class="tape t-info">A mitges</span>' : ''}</span></a>`).join('')}</div>`;
 }
 const areaSel = (k, cur) => !carps().length ? '' : `<select data-tkf="${k}" aria-label="Carpeta"><option value="">Totes les carpetes</option>${carps().map(a => `<option ${cur === a ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select>`;
@@ -2328,7 +2364,7 @@ function esborraCarpeta(a) {
 VIEWS.tasques = () => {
   const q = qOf(), f = state.tk, adm = isAdmin();
   if (!adm && (f.seg === 'rutines' || f.seg === 'plantilles')) f.seg = 'pendents';
-  const ok = t => hit(q, t.titol, t.zona, t.notes, t.area, ...(t.passos || []).map(p => p.tx)) && (!f.area || carpDe(t) === f.area);
+  const ok = t => !esResp(t) && hit(q, t.titol, t.zona, t.notes, t.area, ...(t.passos || []).map(p => p.tx)) && (!f.area || carpDe(t) === f.area);
   const all = feinaActual().filter(x => ok(x.t) && (!f.meves || x.s.qui === me()));
   const pend = all.filter(x => !x.s.done);
   const rut = tks().filter(t => t.tipus === 'rutina' && ok(t)), pla = tks().filter(t => t.tipus === 'plantilla' && ok(t));
@@ -2344,7 +2380,7 @@ VIEWS.tasques = () => {
     past.sort((a, b) => b.s.darrer.localeCompare(a.s.darrer));
     body = taskRows(past.slice(0, 60), emptyBox('Encara no hi ha res fet', 'Aquí sortirà tot el que es vagi completant.'));
   } else if (f.seg === 'rutines') {
-    body = rut.length ? `<div class="rows">${rut.map(t => `<a class="row tk" href="#tasca-${t.id}" style="${t.activa === false ? 'opacity:.6' : ''}"><span class="tk-n">${ic('refresh')}</span><span><span class="t">${esc(t.titol)}</span><div class="m">${[areaOf(t), t.freq === 'Cada dia' && (t.dies || []).length && t.dies.length < 7 ? DIES.filter(d => t.dies.includes(d[0])).map(d => d[1]).join(', ') : t.freq, pl(passosDe(t).length, 'punt', 'punts'), t.assignat ? 'Per a ' + t.assignat : 'Oberta a tothom'].map(esc).join(' · ')}</div></span><span class="r">${t.activa === false ? '<span class="tape">Aturada</span>' : ''}</span></a>`).join('')}</div>`
+    body = rut.length ? `<div class="rows">${rut.map(t => `<a class="row tk" href="#tasca-${t.id}" style="${t.activa === false ? 'opacity:.6' : ''}"><span class="tk-n">${ic('refresh')}</span><span><span class="t">${esc(t.titol)}</span><div class="m">${[areaOf(t), t.freq === 'Cada dia' && (t.dies || []).length && t.dies.length < 7 ? DIES.filter(d => t.dies.includes(d[0])).map(d => d[1]).join(', ') : t.freq, pl(passosDe(t).length, 'punt', 'punts'), t.assignat ? 'Per a ' + t.assignat : (esResp(t) ? (quiFa(t) ? 'Ho fa ' + quiFa(t).nom : 'Encara no sabem qui ho fa') : 'Oberta a tothom')].map(esc).join(' · ')}</div></span><span class="r">${t.activa === false ? '<span class="tape">Aturada</span>' : ''}</span></a>`).join('')}</div>`
       : emptyBox('Cap rutina', 'Llistes que es reinicien soles cada dia, setmana o mes. Ex.: obrir, tancar, revisar cordes.', `<button class="btn or" data-act="new-tk" data-v="rutina">${ic('plus')}Rutina</button>`);
   } else if (f.seg === 'plantilles') {
     body = pla.length ? `<div class="projs">${pla.map(t => `<div class="tpl"><h3>${esc(t.titol)}</h3><p class="small muted">${esc(areaOf(t))} · ${pl(passosDe(t).length, 'punt', 'punts')}</p><ul>${passosDe(t).slice(0, 4).map(p => `<li>${esc(p.tx)}</li>`).join('')}${passosDe(t).length > 4 ? `<li class="muted">i ${passosDe(t).length - 4} més</li>` : ''}</ul><div class="big-actions" style="margin:auto 0 0">${btn('tk-use', 'Activar', 'or', 'play', `data-id="${t.id}"`)}<button class="ibtn" data-act="edit-tk" data-id="${t.id}" aria-label="Editar">${ic('edit')}</button><button class="ibtn del" data-act="del-tk" data-id="${t.id}" aria-label="Esborrar">${ic('trash')}</button></div></div>`).join('')}</div>`
@@ -2365,11 +2401,11 @@ VIEWS.tasca = () => {
   if (!t || (!isAdmin() && !delEsp(t))) return `${back('tasques', 'Tasques')}${emptyBox('Tasca no trobada', "Potser s'ha esborrat.")}`;
   const ara = perKey(t), per = rest.join('-') || ara, s = estatTasca(t, per), obert = (per === ara || per === arrossegada(t)) && t.activa !== false, unic = !(t.passos || []).length;
   const ant = t.tipus === 'rutina' ? periodes(t.freq, t.freq === 'Cada dia' ? 14 : 6).filter(d => toca(t, d) && existia(t, d)).map(d => perKey(t, d)).reverse() : [];
-  return `${!carpDe(t) ? back('tasques', 'Tasques') : back('carpeta-' + carpSlug(carpDe(t)), esc(carpDe(t)))}
+  return `${esResp(t) ? back('responsables', 'Responsables') : !carpDe(t) ? back('tasques', 'Tasques') : back('carpeta-' + carpSlug(carpDe(t)), esc(carpDe(t)))}
     <div class="inc-head">${carpDe(t) ? `<span class="tape t-ink">${esc(carpDe(t))}</span>` : ''}<span class="tape">${esc(t.tipus === 'rutina' ? freqTxt(t) : 'Puntual')}</span>${per === arrossegada(t) ? '<span class="tape t-red">Endarrerida</span>' : ''}${t.zona ? `<span class="tape">${esc(t.zona)}</span>` : ''}${['Alta', 'Urgent'].includes(t.urgencia) ? `<span class="tape ${URG_T[t.urgencia]}">${esc(t.urgencia)}</span>` : ''}${t.activa === false ? '<span class="tape t-warn">Aturada</span>' : ''}</div>
-    ${ph(esc(t.titol), `${esc(perLabel(t, per))} · ${s.qui ? `Per a <b>${esc(s.qui)}</b>` : esp() === 'm' ? 'Sense assignar' : 'Oberta a tothom'}`, isAdmin() ? `<button class="btn line keep" data-act="edit-tk" data-id="${t.id}">${ic('edit')}Editar</button>` : '')}
+    ${ph(esc(t.titol), `${esc(perLabel(t, per))} · ${s.qui ? `Per a <b>${esc(s.qui)}</b>` : esp() === 'm' ? 'Sense assignar' : (esResp(t) ? (quiFa(t) ? 'Ho fa ' + quiFa(t).nom : 'Encara no sabem qui ho fa') : 'Oberta a tothom')}`, isAdmin() ? `<button class="btn line keep" data-act="edit-tk" data-id="${t.id}">${ic('edit')}Editar</button>` : '')}
     <div class="cols-2"><div>
-      ${t.notes ? `<p style="white-space:pre-wrap;margin-top:0">${esc(t.notes)}</p>` : ''}
+      ${t.notes ? `<p style="white-space:pre-wrap;margin-top:0">${esc(t.notes)}</p>` : ''}${esResp(t) && isAdmin() ? quiFaHTML(t) : ''}
       <div class="tk-prog"><b>${s.done ? 'Tot fet' : `${s.n} de ${s.tot}`}</b><div class="progress"><div style="width:${(s.n / s.tot * 100).toFixed(1)}%"></div></div></div>
       <div class="chk">${passosDe(t).map(p => { const f = s.fet[p.id], on = !!f?.v; return `<button class="${on ? 'on' : ''}" role="checkbox" aria-checked="${on}" data-act="tk-check" data-id="${t.id}" data-p="${esc(p.id)}" data-per="${esc(per)}" ${obert ? '' : 'disabled'}><span class="bx">${ic('check')}</span><span><span class="tx">${esc(unic ? 'Marcar com a feta' : p.tx)}</span>${on ? `<small>${esc(f.per)} · ${ago(f.t)}</small>` : ''}</span></button>`; }).join('')}</div>
       ${obert ? `<div class="big-actions">${!t.assignat && !s.done ? (s.qui === me() ? btn('tk-take', 'Deixar-la oberta', 'line', 'x', `data-id="${t.id}" data-v=""`) : btn('tk-take', "M'hi poso jo", 'ink', 'user', `data-id="${t.id}" data-v="1"`)) : ''}${btn('tk-note', 'Afegir nota', 'line', 'msg', `data-id="${t.id}"`)}${btn('new-inc', 'Avisar incidència', 'line', 'alert')}</div>` : per !== ara ? `<p class="small muted">${per > ara ? 'Encara no toca: es podrà marcar quan arribi el dia.' : 'Aquest període ja està tancat: només es pot consultar.'}</p>` : ''}
@@ -2483,12 +2519,14 @@ function formTasca(tipus, id, preset = {}) {
   const t = id ? TK(id) : null, src = t || preset; tipus = t?.tipus || tipus;
   const nom = { puntual: 'tasca', rutina: 'rutina', plantilla: 'plantilla' }[tipus];
   const dies = src.dies?.length ? src.dies : DIES.map(d => d[0]);
+  const resp = esp() !== 'm' && src.area === RESP;
   openForm({
-    title: (t ? 'Editar ' : 'Nova ') + nom + (esp() === 'm' ? ' de manteniment' : ''),
+    title: (t ? 'Editar ' : 'Nova ') + nom + (esp() === 'm' ? ' de manteniment' : resp ? ' de responsables' : ''),
     values: { urgencia: 'Normal', freq: FREQ[0], assignat: esp() === 'm' ? me() : '', ...src, area: src.area || areaDef(), passos: (src.passos || []).map(p => p.tx).join('\n') },
     fields: [
       { k: 'titol', l: 'Què cal fer?', req: true, ph: { puntual: 'Ex.: Endreçar el material de préstec', rutina: 'Ex.: Obrir el rocòdrom', plantilla: "Ex.: Visita d'escola" }[tipus] },
-      ...(esp() === 'm' ? carps().length ? [{ k: 'sub', l: 'Carpeta', t: 'select', half: true, opts: () => [['', '— Sense carpeta —'], ...carps()] }] : [] : [{ k: 'area', l: 'Carpeta', t: 'select', half: true, opts: areesR }]),
+      ...(esp() === 'm' ? carps().length ? [{ k: 'sub', l: 'Carpeta', t: 'select', half: true, opts: () => [['', '— Sense carpeta —'], ...carps()] }] : [] : resp ? [] : [{ k: 'area', l: 'Carpeta', t: 'select', half: true, opts: areesR }]),
+      ...(resp ? [{ k: 'quiFaId', l: 'Qui ens ho fa?', t: 'select', half: true, opts: quiFaOpts, hint: 'Un proveïdor o un contacte. Els pots afegir a Proveïdors o a Contactes.' }] : []),
       { k: 'zona', l: 'On?', half: true, list: zones, ph: 'Opcional' },
       ...(tipus === 'rutina' ? [{ k: 'freq', l: 'Cada quant?', t: 'radios', opts: () => FREQ.map(f => [f, FREQ_L[f]]) }] : []),
       ...(tipus !== 'plantilla' ? [{ k: 'assignat', l: 'Per a qui?', t: 'select', half: true, opts: () => [['', "Tot l'equip"], ...team().map(n => [n, n === me() ? `${n} (jo)` : n])], hint: "Tot l'equip: la pot agafar qui vulgui." }] : []),
@@ -2515,13 +2553,14 @@ function formTasca(tipus, id, preset = {}) {
       const old = new Map((t?.passos || []).map(p => [p.tx, p.id]));
       v.passos = lines(v.passos).map(tx => ({ id: old.get(tx) || uid(), tx }));
       if (tipus === 'rutina') { v.dies = $$('#diesW input:checked').map(x => +x.value); v.passaA = v.freq === FREQ[0] ? $$('#passaW input:checked').map(x => +x.value).filter(n => !v.dies.includes(n)) : []; v.diesSet = v.freq === FREQ[1] ? $$('#setDies input:checked').map(x => +x.value) : []; v.diaSet = v.diesSet[0] ?? 1; if (v.freq === FREQ[1] && !v.diesSet.length) { toast('Tria almenys un dia'); return false; } v.desde = $('#tkDesde').value; v.fins = $('#tkFins').value; if (v.desde && v.fins && v.fins < v.desde) { toast('La data final és abans de la inicial'); return false; } v.diaMes = +$('#tkMes').value; if (v.freq === FREQ[0] && !v.dies.length) { toast('Tria almenys un dia'); return false; } }
-      if (esp() === 'm') v.area = MANT;
+      if (esp() === 'm') v.area = MANT; else if (resp) v.area = RESP;
       const rec = t ? Object.assign(t, v) : { id: uid(), tipus, ...v };
       put('tasques', rec);
       state.tk.seg = { rutina: 'rutines', plantilla: 'plantilles' }[tipus] || 'pendents';
       if (v.limit && state.view === 'calendari') { state.cal = { m: v.limit.slice(0, 7), d: v.limit }; }
       else if (state.view === 'carpeta' && carpDe(v) !== state.tk.area) go(carpDe(v) ? 'carpeta-' + carpSlug(carpDe(v)) : 'tasques');
-      else if (!t && !['tasques', 'carpeta'].includes(state.view)) go('tasques');
+      else if (resp && !t && state.view !== 'responsables') go('responsables');
+      else if (!resp && !t && !['tasques', 'carpeta'].includes(state.view)) go('tasques');
       render(); toast(`${nom[0].toUpperCase() + nom.slice(1)} desada`);
     }
   });
@@ -2589,5 +2628,7 @@ Object.assign(ACTIONS, {
   'cont-treb': (b, id) => { const c = P(id); if (!c) return; c.treballat = c.treballat === b.dataset.v ? '' : b.dataset.v; put('proveidors', c); render(); },
   'cont-nota': (b, id) => { const c = P(id); if (!c) return; openForm({ title: 'Apuntar al seguiment', saveLabel: 'Desar', values: { tipus: 'Trucada' }, fields: [{ k: 'tipus', l: 'Què ha estat?', t: 'radios', opts: () => CONT_SEG }, { k: 'tx', l: 'Què heu parlat?', t: 'textarea', req: true, ph: 'Ex.: Fan serigrafia a 2 colors; comanda mínima de 30 peces; 10 dies.' }], onSave: v => { c.seguiment = [...(c.seguiment || []), { t: nowIso(), per: me(), tipus: v.tipus, tx: v.tx }]; put('proveidors', c); render(); } }); },
   'cont-pres': (b, id) => { const c = P(id); if (c) formPressupost(c); },
-  'cont-pres-del': async (b, id) => { const c = P(id); if (!c) return; const p = (c.pressupostos || []).find(x => x.id === b.dataset.p); if (!p || !(await askConfirm(`Esborrar el pressupost «${p.concepte}»?`))) return; c.pressupostos = c.pressupostos.filter(x => x !== p); put('proveidors', c); render(); toast('Pressupost esborrat'); }
+  'cont-pres-del': async (b, id) => { const c = P(id); if (!c) return; const p = (c.pressupostos || []).find(x => x.id === b.dataset.p); if (!p || !(await askConfirm(`Esborrar el pressupost «${p.concepte}»?`))) return; c.pressupostos = c.pressupostos.filter(x => x !== p); put('proveidors', c); render(); toast('Pressupost esborrat'); },
+  'new-resp': () => formTasca('puntual', null, { area: RESP }),
+  'resp-f': b => { state.resp = b.dataset.v; render(); }
 });

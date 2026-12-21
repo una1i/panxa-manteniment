@@ -795,3 +795,7 @@ body[data-sp=m] .tabbar .count, body[data-sp=m][data-logo=orig] .tabbar a.active
   body[data-sp] .spsw.open button:not([aria-pressed=true]) { display: flex; position: absolute; left: 0; min-width: 180px; height: 52px; min-height: 52px; z-index: 50; background: var(--paper) !important; color: var(--ink); opacity: 1; border: 1px solid var(--line); box-shadow: none !important; }
   body[data-sp] .spsw button { display: flex; align-items: center; }
 }
+.cont-link { display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; margin: 12px 0; padding: 10px 14px; background: var(--paper); border: 1px solid var(--line); }
+.cont-link .tiny { flex-basis: 100%; margin: 0; }
+.cont-link a:not(.btn) { flex: 1; color: var(--ink); text-decoration: none; min-height: 40px; display: flex; align-items: center; }
+.cont-link a:not(.btn) b { font-weight: 600; margin-right: 4px; }
