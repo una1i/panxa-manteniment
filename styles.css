@@ -778,3 +778,20 @@ body[data-sp=m] .tabbar .count, body[data-sp=m][data-logo=orig] .tabbar a.active
   .tb-r { gap: 0; }
   .topbar .sync { min-width: 32px; padding: 8px 4px; }
 }
+
+/* ---------- Contactes ---------- */
+.estr { color: var(--ink); letter-spacing: 1px; font-size: 15px; white-space: nowrap; }
+.estr span { color: var(--line); }
+.estr-in { display: flex; gap: 2px; }
+.estr-in button { width: 44px; height: 44px; border: 1px solid var(--line); background: var(--paper); color: var(--line); font-size: 24px; line-height: 1; cursor: pointer; }
+.estr-in button.on { color: var(--ink); }
+.estr-in button:hover { border-color: var(--ink); }
+
+/* Canvi d'espai al mòbil: només l'actiu, i en tocar-lo surten els altres */
+@media (max-width: 760px) {
+  body[data-sp] .spsw { position: relative; }
+  body[data-sp] .spsw button:not([aria-pressed=true]) { display: none; }
+  body[data-sp] .spsw button[aria-pressed=true]::after { content: ""; width: 7px; height: 7px; margin-left: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(-3px) rotate(45deg); }
+  body[data-sp] .spsw.open button:not([aria-pressed=true]) { display: flex; position: absolute; left: 0; min-width: 180px; height: 52px; min-height: 52px; z-index: 50; background: var(--paper) !important; color: var(--ink); opacity: 1; border: 1px solid var(--line); box-shadow: none !important; }
+  body[data-sp] .spsw button { display: flex; align-items: center; }
+}

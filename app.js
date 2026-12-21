@@ -24,8 +24,10 @@ const CAND_EST = ['Pendent de contactar', 'Contactat', 'Pressupost demanat', 'Pr
 const CAND_T = { 'Pendent de contactar': 't-warn', Contactat: 't-info', 'Pressupost demanat': 't-info', 'Pressupost rebut': 't-ok', Descartat: '' };
 const CAND_GRUPS = ['Electricitat, il·luminació i fontaneria', 'Ferreteria i obra', 'Fusta i pintura', 'Altres'];
 const CAND_CHECK = [['comptes', "He parlat amb qui porta els comptes d'empresa"], ['pressupost', "M'han fet un pressupost d'una compra real"], ['comercial', "M'assignen un comercial de referència"], ['tarifa', 'Sé quina tarifa tindríem com a empresa'], ['lliuraments', 'Sé com funcionen els lliuraments'], ['devolucions', 'Sé com funcionen les devolucions']];
-const isOficial = p => !p?.estat || p.estat === 'Oficial';
-const candidats = () => db.proveidors.filter(p => !isOficial(p));
+/* Els contactes (impressió 3D, serigrafia…) es guarden amb els proveïdors però no en formen part */
+const esC = p => p?.tipus === 'contacte';
+const isOficial = p => !esC(p) && (!p?.estat || p.estat === 'Oficial');
+const candidats = () => db.proveidors.filter(p => !esC(p) && !isOficial(p));
 const checkCount = p => CAND_CHECK.filter(([k]) => p.check && p.check[k]).length;
 const DEFAULT_AREES = ['Monitors', 'Recepció', 'Bar', 'Neteja', 'Esdeveniments'];
 const COLLS = ['incidencies', 'proveidors', 'productes', 'preus', 'despeses', 'projectes', 'materials', 'tasques', 'registres'];
@@ -401,7 +403,8 @@ const INC = id => db.incidencies.find(x => x.id === id);
 const provName = id => P(id)?.nom || '';
 const prodName = id => PR(id)?.nom || '';
 const projName = id => PJ(id)?.nom || '';
-const provByName = n => db.proveidors.find(p => norm(p.nom) === norm(n));
+const provByName = n => db.proveidors.find(p => !esC(p) && norm(p.nom) === norm(n));
+const contactes = () => db.proveidors.filter(esC);
 const prodByName = n => db.productes.find(p => norm(p.nom) === norm(n));
 function ensureProv(n, extra = {}) {
   n = String(n ?? '').trim(); if (!n) return '';
@@ -521,7 +524,7 @@ function analysis() {
   }));
   if (n) out.push({ lvl: 'bad', t: `Podries haver estalviat ${eur(saving)}`, x: `${pl(n, 'línia', 'línies')} de factura per sobre del millor preu. Ex.: ${esc(ex.prod)} és més barat a ${esc(ex.prov)}.`, h: 'preus' });
   const ups = [];
-  db.productes.forEach(pr => db.proveidors.forEach(pv => { const t = trendFor(pr.id, pv.id); if (t != null && t > 5) ups.push({ pr, pv, t }); }));
+  db.productes.forEach(pr => db.proveidors.filter(p => !esC(p)).forEach(pv => { const t = trendFor(pr.id, pv.id); if (t != null && t > 5) ups.push({ pr, pv, t }); }));
   ups.sort((a, b) => b.t - a.t);
   if (ups.length) out.push({ lvl: 'warn', t: ups.length === 1 ? '1 preu ha pujat' : `${ups.length} preus han pujat`, x: ups.slice(0, 3).map(u => `${esc(u.pr.nom)} a ${esc(u.pv.nom)} (${pctTxt(u.t)})`).join(' · '), h: 'producte-' + ups[0].pr.id });
   const pend = dsp().filter(d => !d.pagat);
@@ -557,16 +560,17 @@ const state = {
   tk: { seg: 'pendents', area: '', meves: false, qui: '' }, provA: '',
   pf: { cat: '' },
   inc: { estat: 'obertes', zona: '', meves: false },
-  sp: (() => { try { return localStorage.getItem('panxa-espai') === 'm' ? 'm' : 'r'; } catch (e) { return 'r'; } })(), cal: { m: today().slice(0, 7), d: today() },
+  sp: (() => { try { const v = localStorage.getItem('panxa-espai'); return ['m', 'c'].includes(v) ? v : 'r'; } catch (e) { return 'r'; } })(), cal: { m: today().slice(0, 7), d: today() },
   cmp: [], per: curPeriod('mes')
 };
-const N = { inici: ['inici', 'Inici', 'home'], calendari: ['calendari', 'Calendari', 'cal'], tasques: ['tasques', 'Tasques', 'check'], control: ['control', 'Control', 'chart'], incidencies: ['incidencies', 'Incidències', 'alert'], preus: ['preus', 'Preus', 'tag'], proveidors: ['proveidors', 'Proveïdors', 'truck'], pendents: ['pendents', 'Pendents de contactar', 'phone'], despeses: ['despeses', 'Despeses', 'receipt'], projectes: ['projectes', 'Projectes', 'folder'], material: ['material', 'Material', 'box'], informes: ['informes', 'Informes', 'chart'] };
+const N = { contactes: ['contactes', 'Contactes', 'phone'], inici: ['inici', 'Inici', 'home'], calendari: ['calendari', 'Calendari', 'cal'], tasques: ['tasques', 'Tasques', 'check'], control: ['control', 'Control', 'chart'], incidencies: ['incidencies', 'Incidències', 'alert'], preus: ['preus', 'Preus', 'tag'], proveidors: ['proveidors', 'Proveïdors', 'truck'], pendents: ['pendents', 'Pendents de contactar', 'phone'], despeses: ['despeses', 'Despeses', 'receipt'], projectes: ['projectes', 'Projectes', 'folder'], material: ['material', 'Material', 'box'], informes: ['informes', 'Informes', 'chart'] };
 const navDe = t => t.split(' ').map(k => N[k]);
 const NAV_M = navDe('inici incidencies calendari despeses tasques preus proveidors pendents projectes material informes');
+const NAV_C = navDe('inici contactes');
 const NAV_R = navDe('inici calendari tasques control proveidors preus despeses informes');
 /* Menús personalitzats: noms, ordre i què s'amaga. config.menu = { r: [{k, nom, off}], m: [...] } */
 function menuDe(sp) {
-  const def = sp === 'm' ? NAV_M : NAV_R, cfg = (db.config.menu || {})[sp] || [], seen = new Set();
+  const def = sp === 'm' ? NAV_M : sp === 'c' ? NAV_C : NAV_R, cfg = (db.config.menu || {})[sp] || [], seen = new Set();
   const out = cfg.filter(x => def.some(n => n[0] === x.k) && !seen.has(x.k) && seen.add(x.k)).map(x => ({ ...x }));
   def.forEach(n => { if (!seen.has(n[0])) out.push({ k: n[0] }); });
   return out;
@@ -580,7 +584,7 @@ function navAra() {
 }
 const tabsAra = () => navAra().slice(0, 4).map(n => n[0]);
 const WORKER_VIEWS = ['inici', 'calendari', 'tasques', 'carpeta', 'tasca', 'incidencies', 'incidencia', 'material', 'mes', 'config'];
-const NAV_OF = { tasca: 'tasques', carpeta: 'tasques', candidat: 'pendents', producte: 'preus', proveidor: 'proveidors', comparar: 'proveidors', projecte: 'projectes', incidencia: 'incidencies' };
+const NAV_OF = { contacte: 'contactes', tasca: 'tasques', carpeta: 'tasques', candidat: 'pendents', producte: 'preus', proveidor: 'proveidors', comparar: 'proveidors', projecte: 'projectes', incidencia: 'incidencies' };
 const allowed = v => isAdmin() || WORKER_VIEWS.includes(v);
 
 const go = h => { if (location.hash === '#' + h) route(); else location.hash = h; };
@@ -595,7 +599,7 @@ function route() {
   /* obrir una fitxa de l'altre espai hi canvia sol */
   if (session && isAdmin()) {
     const tk = state.view === 'tasca' && TK(state.param.split('-')[0]);
-    const v = tk ? (areaOf(tk) === MANT ? 'm' : 'r') : ['incidencia', 'incidencies', 'projecte', 'projectes', 'material', 'pendents', 'candidat'].includes(state.view) ? 'm' : '';
+    const v = tk ? (areaOf(tk) === MANT ? 'm' : 'r') : ['contacte', 'contactes'].includes(state.view) ? 'c' : ['incidencia', 'incidencies', 'projecte', 'projectes', 'material', 'pendents', 'candidat'].includes(state.view) ? 'm' : '';
     if (v && v !== state.sp) setEsp(v);
   }
   render();
@@ -615,7 +619,7 @@ function renderChrome() {
   const tb = $('#topbar');
   if (!tb.dataset.built) {
     tb.dataset.built = '1';
-    tb.innerHTML = `<div class="in"><a class="brand" href="#inici"><img class="brand-x" src="img/logo-pxb-blanc.png" alt="PXB"><div><div class="brand-name"></div><div class="brand-sub">La Panxa del Bou</div></div></a><div class="spsw" role="group" aria-label="Canviar d'espai"><button data-act="space" data-v="r">Tasques</button><button data-act="space" data-v="m">Manteniment</button></div>
+    tb.innerHTML = `<div class="in"><a class="brand" href="#inici"><img class="brand-x" src="img/logo-pxb-blanc.png" alt="PXB"><div><div class="brand-name"></div><div class="brand-sub">La Panxa del Bou</div></div></a><div class="spsw" role="group" aria-label="Canviar d'espai"><button data-act="space" data-v="r">Tasques</button><button data-act="space" data-v="m">Manteniment</button><button data-act="space" data-v="c">Contactes</button></div>
       <div class="srch"><label class="sbox">${ic('search')}<input id="gsearch" type="search" placeholder="Busca a tota la web…" autocomplete="off" aria-label="Cercar a tota la web"></label><div class="res" id="gres" hidden></div></div>
       <div class="tb-r"><button class="tb-cerca" id="tbCerca" aria-label="Cercar" aria-expanded="false">${ic('search')}</button><button class="sync" data-act="sync-now" aria-label="Estat de la sincronització"></button><a href="#personalitza" class="avatar pers" id="tbPers" aria-label="Personalitza" title="Personalitza">${ic('edit')}</a><a href="#config" class="avatar" id="tbAvatar" aria-label="El meu perfil"></a></div></div>`;
     bindSearch();
@@ -632,7 +636,9 @@ function renderChrome() {
     `<a href="#mes" class="${tabs.includes(cur) ? '' : 'active'}">${ic('more')}<span>Més</span></a>`;
   fab.hidden = false;
   if (!fab.innerHTML) fab.innerHTML = ic('plus') + '<span>Nou</span>';
-  const items = isAdmin() && sp === 'r'
+  const items = isAdmin() && sp === 'c'
+    ? [['new-cont', 'phone', 'Nou contacte', 'Impressió 3D, serigrafia, retolació…']]
+    : isAdmin() && sp === 'r'
     ? [['new-tk', 'check', 'Nova tasca', 'Per a algú o per a tot l\'equip'], ['new-despesa', 'receipt', 'Nova factura', 'Foto o PDF, es llegeix sola'], ['new-preu', 'tag', 'Nou preu', ''], ['new-prov', 'truck', 'Nou proveïdor', ''], ['new-inc', 'alert', 'Avisar avaria', 'Passa a Manteniment']]
     : isAdmin()
     ? [['new-tk', 'check', 'Tasca de manteniment', 'Només la veuen els responsables'], ['new-despesa', 'receipt', 'Nova factura', 'Foto o PDF, es llegeix sola'], ['new-inc', 'alert', 'Avisar incidència', 'Avaria o feina pendent'], ['new-preu', 'tag', 'Nou preu', "Pressupost d'un comercial"], ['new-mat', 'box', 'Material utilitzat', 'Què has gastat i on'], ['new-prov', 'truck', 'Nou proveïdor', ''], ['new-proj', 'folder', 'Nou projecte', '']]
@@ -804,6 +810,7 @@ function avuiHTML() {
     ${taskRows(pend.slice(0, 6), '<p class="muted" style="margin:0">Tot el d\'avui està fet.</p>')}${pend.length > 6 ? `<p class="small" style="margin:10px 0 0"><a href="#tasques">Veure les ${pend.length} pendents</a></p>` : ''}</section>`;
 }
 VIEWS.inici = () => {
+  if (esp() === 'c') return iniciC();
   if (esp() === 'm') lastAlerts = analysis();
   const open = sortInc(openInc()), top = open[0];
   const now = new Date(), mes = MONTHS_LONG[now.getMonth()];
@@ -856,7 +863,7 @@ function searchAll(q) {
   add('Tasques', db.tasques.filter(t => (isAdmin() || (delEsp(t) && (t.tipus === 'puntual' || (t.tipus === 'rutina' && t.activa !== false)))) && hit(q, t.titol, t.zona, ...(t.passos || []).map(p => p.tx))).map(t => [t.titol, [areaOf(t), t.tipus === 'rutina' ? freqTxt(t) : t.tipus === 'plantilla' ? 'Plantilla' : ''].filter(Boolean).join(' · '), t.tipus === 'plantilla' ? 'tasques' : 'tasca-' + t.id]));
   if (isAdmin()) {
     add('Productes', db.productes.filter(p => hit(q, p.nom, p.categoria)).map(p => { const b = pricesFor(p.id)[0]; return [p.nom, b ? `Millor preu ${eur(b.preu)} · ${provName(b.proveidorId)}` : p.categoria, 'producte-' + p.id]; }));
-    add('Proveïdors', db.proveidors.filter(p => hit(q, p.nom, p.comercial, p.nif, p.ofereix, p.grup)).map(p => [p.nom, [isOficial(p) ? '' : p.estat, p.comercial, p.telefon].filter(Boolean).join(' · '), (isOficial(p) ? 'proveidor-' : 'candidat-') + p.id]));
+    add('Proveïdors', db.proveidors.filter(p => !esC(p) && hit(q, p.nom, p.comercial, p.nif, p.ofereix, p.grup)).map(p => [p.nom, [isOficial(p) ? '' : p.estat, p.comercial, p.telefon].filter(Boolean).join(' · '), (isOficial(p) ? 'proveidor-' : 'candidat-') + p.id]));
     add('Despeses', db.despeses.filter(d => hit(q, d.concepte, d.numFactura, provName(d.proveidorId))).sort((a, b) => (b.data || '').localeCompare(a.data || '')).map(d => [`${provName(d.proveidorId) || d.concepte} · ${eur(d.total)}`, `${fmtDate(d.data)}${d.numFactura ? ' · Nº ' + d.numFactura : ''}`, 'despeses', q]));
     add('Projectes', db.projectes.filter(p => hit(q, p.nom, p.notes)).map(p => [p.nom, projEst(p), 'projecte-' + p.id]));
   }
@@ -987,7 +994,7 @@ VIEWS.proveidors = () => {
         <td class="num" data-l="Gastat">${eur(s.gastat)}${s.pendent ? `<div class="s up">${eur(s.pendent)} pendent</div>` : ''}</td>
         <td data-l="Contacte">${esc(p.comercial)}${p.telefon ? `<div class="s">${esc(p.telefon)}</div>` : ''}</td></tr>`; }).join('')}</tbody></table></div>`;
   return `${ph(nomV('proveidors', 'Proveïdors'), 'Rànquing: primer qui guanya en més productes, després qui té la diferència mitjana més baixa.', `${btn('go', 'Comparar', 'ink', 'cmp', 'data-h="comparar"')}<button class="btn or keep" data-act="new-prov">${ic('plus')}Proveïdor</button>`)}
-    ${esp() === 'm' && db.proveidors.length ? `<div class="star-band" style="margin-bottom:18px"><div class="star-badge">${ic('star', 'fill')}</div><div style="flex:1"><div class="k">Proveïdor estrella general · ${gs?.manual ? 'escollit per tu' : 'automàtic'}</div><div class="n">${gs ? esc(provName(gs.id)) : '—'}</div>
+    ${esp() === 'm' && db.proveidors.some(isOficial) ? `<div class="star-band" style="margin-bottom:18px"><div class="star-badge">${ic('star', 'fill')}</div><div style="flex:1"><div class="k">Proveïdor estrella general · ${gs?.manual ? 'escollit per tu' : 'automàtic'}</div><div class="n">${gs ? esc(provName(gs.id)) : '—'}</div>
       <select class="sel" data-genstar aria-label="Escollir proveïdor estrella"><option value="">Automàtic (suggeriment)</option>${db.proveidors.filter(isOficial).map(p => `<option value="${p.id}" ${db.config.estrellaId === p.id ? 'selected' : ''}>${esc(p.nom)}</option>`).join('')}</select></div></div>` : ''}
     ${nc ? `<div class="alerts" style="margin-bottom:16px"><a class="alert info" href="#pendents" style="text-decoration:none"><span class="ai">${ic('phone')}</span><span><b>${pl(nc, 'proveïdor candidat', 'proveïdors candidats')} per contactar</b><span class="x">No són oficials fins que tu ho decideixis.</span></span>${ic('next')}</a></div>` : ''}
     <div class="toolbar">${searchBox('Cerca proveïdor, comercial, NIF…')}</div>
@@ -1096,6 +1103,111 @@ VIEWS.candidat = () => {
       </section>
     </div>`;
 };
+
+/* ---------- CONTACTES (tercer espai, només responsable) ----------
+   Empreses i persones per a feines puntuals: impressió 3D, serigrafia, retolació…
+   Es guarden a la llista de proveïdors amb tipus 'contacte'. */
+const CONT_SEG = ['Trucada', 'Correu', 'Encàrrec', 'Visita', 'Nota'];
+const contCats = () => [...new Set(contactes().map(c => c.cat).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ca'));
+const estrelles = n => n ? `<span class="estr" aria-label="${n} de 5">${'★'.repeat(n)}<span>${'★'.repeat(5 - n)}</span></span>` : '';
+const darrerCont = c => (c.seguiment || []).reduce((m, s) => s.t > m ? s.t : m, '');
+function contRows(list) {
+  if (!list.length) return '';
+  return `<div class="rows">${list.map(c => `<a class="row" href="#contacte-${c.id}" style="grid-template-columns:minmax(0,1fr) auto">
+    <span><span class="t">${esc(c.nom)}</span><div class="m">${[c.cat, c.poblacio, c.comercial].filter(Boolean).map(esc).join(' · ') || 'Sense categoria'}</div></span>
+    <span class="r">${c.valoracio ? estrelles(+c.valoracio) : c.treballat === 'Sí' ? '<span class="tape t-ok">Hi hem treballat</span>' : ''}</span></a>`).join('')}</div>`;
+}
+function iniciC() {
+  const cs = contactes(), cats = contCats();
+  const recents = cs.filter(darrerCont).sort((a, b) => darrerCont(b).localeCompare(darrerCont(a))).slice(0, 4);
+  const bons = cs.filter(c => +c.valoracio >= 4).sort((a, b) => b.valoracio - a.valoracio).slice(0, 4);
+  if (!cs.length) return `${capInici(esc(nomEsp('c')))}<section class="sec">${emptyBox('Encara no hi ha cap contacte', 'Guarda aquí les empreses per a feines puntuals: impressió 3D, serigrafia, retolació, fusteria a mida…', `<button class="btn or" data-act="new-cont">${ic('plus')}Nou contacte</button>`)}</section>`;
+  return `${capInici(esc(nomEsp('c')), `<b>${cs.length}</b> ${cs.length === 1 ? 'contacte' : 'contactes'}`)}
+    <section class="sec"><div class="sec-h"><h2>Per categoria</h2><a href="#contactes">Tots</a></div>
+      <div class="rows">${cats.map(k => { const n = cs.filter(c => c.cat === k).length; return `<a class="row" href="#contactes-${slug(k)}" style="grid-template-columns:minmax(0,1fr) auto"><span class="t">${esc(k)}</span><span class="r muted">${n}</span></a>`; }).join('')}
+      ${cs.some(c => !c.cat) ? `<a class="row" href="#contactes-sense" style="grid-template-columns:minmax(0,1fr) auto"><span class="t">Sense categoria</span><span class="r muted">${cs.filter(c => !c.cat).length}</span></a>` : ''}</div></section>
+    ${bons.length ? `<section class="sec"><h2>Els més ben valorats</h2>${contRows(bons)}</section>` : ''}
+    ${recents.length ? `<section class="sec"><h2>Últims amb qui hem parlat</h2>${contRows(recents)}</section>` : ''}`;
+}
+VIEWS.contactes = () => {
+  const q = qOf(), cat = state.param, cs = contactes();
+  const k = cat === 'sense' ? '' : contCats().find(x => slug(x) === cat);
+  const list = cs.filter(c => (!cat || (cat === 'sense' ? !c.cat : c.cat === k)) && hit(q, c.nom, c.cat, c.comercial, c.poblacio, c.notes))
+    .sort((a, b) => (+b.valoracio || 0) - (+a.valoracio || 0) || a.nom.localeCompare(b.nom, 'ca'));
+  return `${ph(cat ? esc(k || 'Sense categoria') : nomV('contactes', 'Contactes'), cat ? `<a href="#contactes">Tots els contactes</a>` : 'Empreses per a feines puntuals. Només les veus tu.', `<button class="btn or" data-act="new-cont" ${k ? `data-cat="${esc(k)}"` : ''}>${ic('plus')}Contacte</button>`)}
+    <div class="toolbar">${searchBox('Cerca nom, categoria, persona, població…')}</div>
+    ${list.length ? contRows(list) : emptyBox(q ? 'Cap contacte coincideix' : 'Cap contacte aquí', q ? 'Prova amb una altra paraula.' : '', '')}`;
+};
+VIEWS.contacte = () => {
+  const c = P(state.param);
+  if (!c || !esC(c)) return `${back('contactes', 'Contactes')}${emptyBox('Contacte no trobat', '')}`;
+  const hist = [...(c.seguiment || [])].sort((a, b) => b.t.localeCompare(a.t));
+  const pres = [...(c.pressupostos || [])].sort((a, b) => (b.data || '').localeCompare(a.data || ''));
+  const v = +c.valoracio || 0;
+  return `${back('contactes', 'Contactes')}
+    <div class="inc-head">${c.cat ? `<span class="tape">${esc(c.cat)}</span>` : ''}${c.treballat === 'Sí' ? '<span class="tape t-ok">Hi hem treballat</span>' : ''}</div>
+    ${ph(esc(c.nom), esc([c.comercial, c.poblacio].filter(Boolean).join(' · ')), btn('edit-cont', 'Editar', 'line', 'edit', `data-id="${c.id}"`))}
+    <div class="big-actions" style="margin-top:0">${contactLinks(c) || '<span class="muted small">Sense telèfon, correu ni web.</span>'}</div>
+    ${c.notes ? `<div class="sheet pad" style="margin-top:14px;white-space:pre-line">${esc(c.notes)}</div>` : ''}
+    <div class="cols-2">
+      <div>
+        <section class="sec"><h2>Valoració</h2>
+          <div class="estr-in" role="group" aria-label="Valoració">${[1, 2, 3, 4, 5].map(n => `<button class="${n <= v ? 'on' : ''}" data-act="cont-val" data-id="${c.id}" data-v="${n === v ? 0 : n}" aria-label="${n} de 5" aria-pressed="${n <= v}">★</button>`).join('')}</div>
+          <div class="seg" role="group" aria-label="Hi hem treballat?" style="margin-top:12px">${[['Sí', 'Hi hem treballat'], ['No', 'Encara no']].map(([x, l]) => `<button class="${c.treballat === x ? 'on' : ''}" data-act="cont-treb" data-id="${c.id}" data-v="${x}">${l}</button>`).join('')}</div></section>
+        <section class="sec"><div class="sec-h"><h2>Pressupostos</h2><button class="link" data-act="cont-pres" data-id="${c.id}">＋ Afegir</button></div>
+          ${pres.length ? `<div class="rows">${pres.map(p => `<div class="row" style="grid-template-columns:minmax(0,1fr) auto auto"><span><span class="t">${esc(p.concepte)}</span><div class="m">${[fmtDate(p.data), (p.fitxers || []).length ? pl(p.fitxers.length, 'fitxer', 'fitxers') : ''].filter(Boolean).join(' · ')}</div>
+            ${(p.fitxers || []).length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${p.fitxers.map(f => `<button class="btn line sm" data-act="file" data-fid="${f.id}">${/pdf/.test(f.type || '') ? 'PDF' : 'Foto'} · ${esc(f.name)}</button>`).join('')}</div>` : ''}</span>
+            <span class="r amt">${p.import ? eur(p.import) : ''}</span><button class="ibtn del" data-act="cont-pres-del" data-id="${c.id}" data-p="${p.id}" aria-label="Esborrar pressupost">${ic('trash')}</button></div>`).join('')}</div>`
+          : '<p class="muted small">Guarda aquí els pressupostos que et donin, amb la foto o el PDF.</p>'}</section>
+      </div>
+      <section class="sec"><div class="sec-h"><h2>Seguiment</h2><button class="link" data-act="cont-nota" data-id="${c.id}">＋ Apuntar</button></div>
+        ${hist.length ? `<ul class="timeline">${hist.map(h => `<li><div class="w"><b>${esc(h.tipus || 'Nota')}</b> · ${esc(h.per || '')} · ${ago(h.t)}</div><div class="tx">${esc(h.tx)}</div></li>`).join('')}</ul>` : '<p class="muted small">Apunta les trucades, els correus i els encàrrecs que hi facis.</p>'}
+        <p style="margin-top:18px"><button class="btn danger sm" data-act="del-cont" data-id="${c.id}">${ic('trash')}Esborrar contacte</button></p>
+      </section>
+    </div>`;
+};
+function formContacte(id, cat = '') {
+  const c = id ? P(id) : null;
+  openForm({
+    title: c ? 'Editar contacte' : 'Nou contacte', values: c || { cat },
+    fields: [
+      { k: 'nom', l: 'Empresa o nom', req: true, ph: 'Ex.: Estampats Vallès' },
+      { k: 'cat', l: 'Què fa', half: true, list: contCats, ph: 'Ex.: Serigrafia', hint: 'Serveix per agrupar-los.' },
+      { k: 'poblacio', l: 'Població', half: true, ph: 'Ex.: Sabadell' },
+      { k: 'comercial', l: 'Persona de contacte', half: true },
+      { k: 'telefon', l: 'Telèfon', t: 'tel', half: true },
+      { k: 'email', l: 'Email', t: 'email', half: true },
+      { k: 'web', l: 'Web', half: true },
+      { k: 'notes', l: 'Notes', t: 'textarea', ph: 'Què fan bé, terminis, comanda mínima…' }
+    ],
+    onSave: v => {
+      const o = contactes().find(x => norm(x.nom) === norm(v.nom)); if (o && o.id !== id) { toast(`Ja tens «${o.nom}» als contactes`); return false; }
+      if (c) Object.assign(c, v);
+      const rec = c || { id: uid(), ...v, tipus: 'contacte', seguiment: [], pressupostos: [] };
+      put('proveidors', rec); toast('Contacte desat');
+      if (!c) go('contacte-' + rec.id); else render();
+    }
+  });
+}
+function formPressupost(c) {
+  fx = { files: [], pending: [], removed: [], kind: 'pressupost' };
+  openForm({
+    title: 'Nou pressupost', values: { data: today() },
+    fields: [
+      { k: 'concepte', l: 'De què és?', req: true, ph: 'Ex.: 50 samarretes amb el logo' },
+      { k: 'import', l: 'Import (€)', t: 'number', half: true, hint: 'Opcional' },
+      { k: 'data', l: 'Data', t: 'date', half: true }
+    ],
+    bottom: `<label class="dropzone" id="drop"><input type="file" id="fileIn" accept="image/*,application/pdf" multiple hidden><span class="qi">${ic('receipt')}</span><span><b>Adjunta el pressupost</b><span>Foto o PDF (opcional)</span></span></label><div class="files" id="fileList"></div>`,
+    onMount: bindFiles,
+    onSave: async v => {
+      const fitxers = await commitFiles();
+      c.pressupostos = [...(c.pressupostos || []), { id: uid(), concepte: v.concepte, import: num(v.import) || '', data: v.data, fitxers }];
+      c.seguiment = [...(c.seguiment || []), { t: nowIso(), per: me(), tipus: 'Pressupost', tx: v.concepte + (num(v.import) ? ' · ' + eur(num(v.import)) : '') }];
+      put('proveidors', c); render(); toast('Pressupost desat');
+    }
+  });
+}
 
 /* ---------- DESPESES ---------- */
 const emptyF = () => ({ per: '', proj: '', prov: '', cat: '', estat: '', adj: '', area: '' });
@@ -1463,7 +1575,7 @@ function openForm({ title, fields, values = {}, top = '', bottom = '', onSave, o
   const first = $('#mBody input:not([type=checkbox]):not([type=radio]):not([type=file]), #mBody select');
   if (first && !matchMedia('(pointer:coarse)').matches) first.focus();
 }
-const provNames = () => db.proveidors.map(p => p.nom).sort((a, b) => a.localeCompare(b, 'ca'));
+const provNames = () => db.proveidors.filter(p => !esC(p)).map(p => p.nom).sort((a, b) => a.localeCompare(b, 'ca'));
 const prodNames = () => db.productes.map(p => p.nom).sort((a, b) => a.localeCompare(b, 'ca'));
 const projOpts = cur => { const o = [['', '— Sense projecte —'], ...db.projectes.filter(p => p.estat !== 'Acabat').map(p => [p.id, p.nom])]; if (cur && !o.some(x => x[0] === cur) && PJ(cur)) o.push([cur, PJ(cur).nom]); return o; };
 
@@ -1739,8 +1851,8 @@ function renderFiles() {
   $$('[data-fview]', el).forEach(s => s.onclick = () => { const pf = fx.pending.find(p => p.meta.id === s.dataset.fview); if (pf) showBlob(pf.file, pf.meta.name); else openFile(s.dataset.fview); });
 }
 function addFiles(files) {
-  const ok = files.filter(f => /^image\//.test(f.type) || (fx.kind === 'factura' && (f.type === 'application/pdf' || /\.pdf$/i.test(f.name))));
-  if (!ok.length) return toast(fx.kind === 'factura' ? 'Només fotos o PDF' : 'Només fotos');
+  const ok = files.filter(f => /^image\//.test(f.type) || (['factura', 'pressupost'].includes(fx.kind) && (f.type === 'application/pdf' || /\.pdf$/i.test(f.name))));
+  if (!ok.length) return toast(fx.kind !== 'foto' ? 'Només fotos o PDF' : 'Només fotos');
   ok.forEach(file => { const meta = { id: 'tmp_' + uid(), name: file.name || 'fitxer', type: file.type || 'application/pdf', size: file.size }; fx.pending.push({ meta, file }); fx.files.push(meta); });
   renderFiles();
   if (fx.kind !== 'factura') return;
@@ -1827,8 +1939,8 @@ function analyzeText(raw) {
   const own = String(db.config.nifPropi || '').toUpperCase();
   const nifs = [...new Set([...text.matchAll(/\b([ABCDEFGHJNPQRSUVW]\d{7}[0-9A-J]|\d{8}[A-HJ-NP-TV-Z]|[XYZ]\d{7}[A-Z])\b/g)].map(m => m[1]))].filter(n => n !== own);
   r.nif = nifs[0] || '';
-  let prov = nifs.map(n => db.proveidors.find(p => p.nif && p.nif.toUpperCase() === n)).find(Boolean);
-  if (!prov) { const low = norm(text); prov = [...db.proveidors].sort((a, b) => b.nom.length - a.nom.length).find(p => p.nom.length >= 4 && low.includes(norm(p.nom))); }
+  let prov = nifs.map(n => db.proveidors.find(p => !esC(p) && p.nif && p.nif.toUpperCase() === n)).find(Boolean);
+  if (!prov) { const low = norm(text); prov = db.proveidors.filter(p => !esC(p)).sort((a, b) => b.nom.length - a.nom.length).find(p => p.nom.length >= 4 && low.includes(norm(p.nom))); }
   if (prov) { r.proveidor = prov.nom; r.provKnown = true; }
   else { const cand = lines.slice(0, 8).find(l => /[a-zà-ú]{3}/i.test(l) && l.length <= 45 && !/factura|invoice|fecha|data|p[àa]gina|nif|cif|tel|@|www|http|c\/|carrer|calle|avda|cliente|client/i.test(l)); if (cand) r.proveidor = cand.replace(/[^\p{L}\d\s.,&'\-]/gu, '').trim(); }
   const low = lines.map(norm), used = new Set();
@@ -1951,7 +2063,7 @@ async function restore(file) {
 $('#restoreInput').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) restore(f); });
 
 /* ---------- PERSONALITZACIÓ ---------- */
-const ESP_DEF = { r: { nom: 'Tasques', col: '#FF6A13' }, m: { nom: 'Manteniment', col: '#161514' } };
+const ESP_DEF = { r: { nom: 'Tasques', col: '#FF6A13' }, m: { nom: 'Manteniment', col: '#161514' }, c: { nom: 'Contactes', col: '#3A3A3C' } };
 const ESPS = sp => { const c = (db.config.esps || {})[sp] || {}; return { ...ESP_DEF[sp], ...Object.fromEntries(Object.entries(c).filter(x => x[1])) }; };
 const nomEsp = sp => ESPS(sp).nom;
 const CAP_COLS = ['#FF6A13', '#161514', '#F2B200', '#2A5E9E', '#1E7F46', '#7B4BC4', '#C22F1C', '#00807F'];
@@ -1986,7 +2098,7 @@ VIEWS.personalitza = () => {
         <div class="field"><span class="flabel">Color de la capçalera</span>${colorPick('peCol', e.col, CAP_COLS)}</div>
         <div class="field"><span class="flabel">Color dels botons</span>${colorPick('peAcc', okHex(e.acc || db.config.accent, '#FF6A13'), ACC_COLS)}<div class="hint">Si el color és molt fosc, s'aclareix perquè es llegeixi el text.</div></div>
       </div></div></section>
-    <section class="sec" style="margin-top:0"><div class="sec-h"><h2>Carpetes de tasques</h2></div><div class="sheet pe-l">
+    <section class="sec" style="margin-top:0" ${sp === 'c' ? 'hidden' : ''}><div class="sec-h"><h2>Carpetes de tasques</h2></div><div class="sheet pe-l">
       ${cs.map((a, i) => `<div class="pe-r"><span class="cf" style="--c:${areaCol(a)};--t:${sobre(areaCol(a))}">${ic(carpIco(a))}</span><button class="pe-n" data-act="pe-carp" data-k="${esc(a)}">${esc(a)}</button><span class="pe-b">${ord(a, i, cs.length - 1, 'carp-mou')}<button class="ibtn" data-act="pe-carp" data-k="${esc(a)}" aria-label="Editar ${esc(a)}">${ic('edit')}</button></span></div>`).join('') || '<p class="muted" style="margin:0 0 12px">Encara no n\'hi ha cap.</p>'}
       ${btn('new-carp', 'Nova carpeta', 'line', 'plus')}</div></section></div>
     <section class="sec"><h2>Menú</h2><p class="muted" style="margin-top:-6px">Escriu-hi el nom que vulguis. Els quatre primers surten a la barra de baix i la resta, a «Més».</p><div class="sheet pe-l">
@@ -2027,7 +2139,7 @@ const areaOf = x => x?.area || MANT;
 const areaDef = () => esp() === 'm' ? MANT : areesR()[0];
 const delEsp = x => (areaOf(x) === MANT) === (esp() === 'm');
 const areesProv = p => p?.arees?.length ? p.arees : [MANT];
-const provEsp = p => esp() === 'm' ? areesProv(p).includes(MANT) : areesProv(p).some(a => a !== MANT);
+const provEsp = p => !esC(p) && (esp() === 'm' ? areesProv(p).includes(MANT) : areesProv(p).some(a => a !== MANT));
 const dsp = () => db.despeses.filter(delEsp);
 const tks = () => db.tasques.filter(delEsp);
 const prodEsp = p => { const o = pricesFor(p.id).map(x => P(x.proveidorId)).filter(Boolean); return !o.length || o.some(provEsp); };
@@ -2418,7 +2530,15 @@ Object.assign(ACTIONS, {
   'menu-off': b => { setMenu(l => { const x = l.find(q => q.k === b.dataset.k); x.off = !x.off; }); render(); },
   'pe-reset': async () => { const sp = esp(); if (!(await askConfirm(`Tornar al nom, la frase, els colors i el menú originals de «${nomEsp(sp)}»? Les carpetes no es toquen.`))) return; const sn = snapshot(); setCfg('esps', { ...(db.config.esps || {}), [sp]: {} }); setCfg('menu', { ...(db.config.menu || {}), [sp]: [] }); setCfg('esps', { ...(db.config.esps || {}), [sp]: { acc: '#FF6A13' } }); undoable('Valors originals recuperats', sn); },
   'edit-carp': () => formCarpeta(state.tk.area),
-  space: b => { setEsp(b.dataset.v); if (state.view === 'personalitza') render(); else go('inici'); window.scrollTo(0, 0); },
+  space: b => {
+    const sw = b.closest('.spsw');
+    if (matchMedia('(max-width: 760px)').matches && b.dataset.v === state.sp) {   /* al mòbil, l'espai actiu obre la llista dels altres */
+      const on = sw.classList.toggle('open'); b.setAttribute('aria-expanded', on);
+      $$('button:not([aria-pressed=true])', sw).forEach((x, i) => x.style.top = on ? `${56 + i * 52}px` : '');
+      return;
+    }
+    sw.classList.remove('open'); $$('button', sw).forEach(x => x.style.top = '');
+    setEsp(b.dataset.v); if (state.view === 'personalitza') render(); else go('inici'); window.scrollTo(0, 0); },
   'cal-d': b => { state.cal.d = b.dataset.d; if (b.dataset.d.slice(0, 7) !== state.cal.m) state.cal.m = b.dataset.d.slice(0, 7); render(); if (matchMedia('(max-width:820px)').matches) $('.cal-day')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); else $(`.cal [data-d="${b.dataset.d}"]`)?.focus({ preventScroll: true }); },
   'cal-m': b => { const [y, m] = state.cal.m.split('-').map(Number), n = b.dataset.v === '0' ? new Date() : new Date(y, m - 1 + +b.dataset.v, 1); state.cal = { m: ymd(n).slice(0, 7), d: ymd(n).slice(0, 7) === today().slice(0, 7) ? today() : ymd(n) }; render(); },
   'edit-tk': (b, id) => formTasca('', id),
@@ -2454,3 +2574,15 @@ document.addEventListener('change', e => { const k = e.target.dataset?.tkf; if (
   if (isRemote()) { pull(true); flush(); }
   try { if (navigator.storage?.persist) navigator.storage.persist(); } catch (e) { }
 })();
+
+/* Accions dels contactes */
+Object.assign(ACTIONS, {
+  'new-cont': b => formContacte(null, b?.dataset?.cat || ''),
+  'edit-cont': (b, id) => formContacte(id),
+  'del-cont': async (b, id) => { const c = P(id); if (!c || !(await askConfirm(`Esborrar el contacte «${c.nom}»? Es perdran les notes i els pressupostos.`))) return; const s = snapshot(); del('proveidors', id); go('contactes'); undoable('Contacte esborrat', s); },
+  'cont-val': (b, id) => { const c = P(id); if (!c) return; c.valoracio = +b.dataset.v || ''; put('proveidors', c); render(); },
+  'cont-treb': (b, id) => { const c = P(id); if (!c) return; c.treballat = c.treballat === b.dataset.v ? '' : b.dataset.v; put('proveidors', c); render(); },
+  'cont-nota': (b, id) => { const c = P(id); if (!c) return; openForm({ title: 'Apuntar al seguiment', saveLabel: 'Desar', values: { tipus: 'Trucada' }, fields: [{ k: 'tipus', l: 'Què ha estat?', t: 'radios', opts: () => CONT_SEG }, { k: 'tx', l: 'Què heu parlat?', t: 'textarea', req: true, ph: 'Ex.: Fan serigrafia a 2 colors; comanda mínima de 30 peces; 10 dies.' }], onSave: v => { c.seguiment = [...(c.seguiment || []), { t: nowIso(), per: me(), tipus: v.tipus, tx: v.tx }]; put('proveidors', c); render(); } }); },
+  'cont-pres': (b, id) => { const c = P(id); if (c) formPressupost(c); },
+  'cont-pres-del': async (b, id) => { const c = P(id); if (!c) return; const p = (c.pressupostos || []).find(x => x.id === b.dataset.p); if (!p || !(await askConfirm(`Esborrar el pressupost «${p.concepte}»?`))) return; c.pressupostos = c.pressupostos.filter(x => x !== p); put('proveidors', c); render(); toast('Pressupost esborrat'); }
+});
