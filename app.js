@@ -104,6 +104,7 @@ const IC = {
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
   clip: '<path d="M20 11.5l-8.2 8.2a5 5 0 0 1-7-7L13.5 4a3.4 3.4 0 0 1 4.9 4.9l-8.6 8.5a1.8 1.8 0 0 1-2.6-2.6l7.9-7.8"/>',
+  pin: '<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
   star: '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
@@ -1110,6 +1111,8 @@ VIEWS.candidat = () => {
 const CONT_SEG = ['Trucada', 'Correu', 'Encàrrec', 'Visita', 'Nota'];
 const contCats = () => [...new Set(contactes().map(c => c.cat).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ca'));
 const estrelles = n => n ? `<span class="estr" aria-label="${n} de 5">${'★'.repeat(n)}<span>${'★'.repeat(5 - n)}</span></span>` : '';
+/* Ubicació: obre l'adreça a l'app de mapes del mòbil (Google Maps o la que hi hagi) */
+const mapaLink = c => c.adreca ? `<a class="btn line sm" href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent([c.nom, c.adreca, c.poblacio].filter(Boolean).join(', '))}" target="_blank" rel="noopener">${ic('pin')}Veure al mapa</a>` : '';
 const darrerCont = c => (c.seguiment || []).reduce((m, s) => s.t > m ? s.t : m, '');
 function contRows(list) {
   if (!list.length) return '';
@@ -1132,7 +1135,7 @@ function iniciC() {
 VIEWS.contactes = () => {
   const q = qOf(), cat = state.param, cs = contactes();
   const k = cat === 'sense' ? '' : contCats().find(x => slug(x) === cat);
-  const list = cs.filter(c => (!cat || (cat === 'sense' ? !c.cat : c.cat === k)) && hit(q, c.nom, c.cat, c.comercial, c.poblacio, c.notes))
+  const list = cs.filter(c => (!cat || (cat === 'sense' ? !c.cat : c.cat === k)) && hit(q, c.nom, c.cat, c.comercial, c.poblacio, c.adreca, c.notes))
     .sort((a, b) => (+b.valoracio || 0) - (+a.valoracio || 0) || a.nom.localeCompare(b.nom, 'ca'));
   return `${ph(cat ? esc(k || 'Sense categoria') : nomV('contactes', 'Contactes'), cat ? `<a href="#contactes">Tots els contactes</a>` : 'Empreses per a feines puntuals. Només les veus tu.', `<button class="btn or" data-act="new-cont" ${k ? `data-cat="${esc(k)}"` : ''}>${ic('plus')}Contacte</button>`)}
     <div class="toolbar">${searchBox('Cerca nom, categoria, persona, població…')}</div>
@@ -1147,7 +1150,8 @@ VIEWS.contacte = () => {
   return `${back('contactes', 'Contactes')}
     <div class="inc-head">${c.cat ? `<span class="tape">${esc(c.cat)}</span>` : ''}${c.treballat === 'Sí' ? '<span class="tape t-ok">Hi hem treballat</span>' : ''}</div>
     ${ph(esc(c.nom), esc([c.comercial, c.poblacio].filter(Boolean).join(' · ')), btn('edit-cont', 'Editar', 'line', 'edit', `data-id="${c.id}"`))}
-    <div class="big-actions" style="margin-top:0">${contactLinks(c) || '<span class="muted small">Sense telèfon, correu ni web.</span>'}</div>
+    <div class="big-actions" style="margin-top:0">${contactLinks(c)}${mapaLink(c)}${contactLinks(c) || mapaLink(c) ? '' : '<span class="muted small">Sense telèfon, correu, web ni adreça.</span>'}</div>
+    ${c.adreca ? `<p class="small" style="margin:10px 0 0">${ic('pin')} ${esc([c.adreca, c.poblacio].filter(Boolean).join(', '))}</p>` : ''}
     ${c.notes ? `<div class="sheet pad" style="margin-top:14px;white-space:pre-line">${esc(c.notes)}</div>` : ''}
     <div class="cols-2">
       <div>
@@ -1174,6 +1178,7 @@ function formContacte(id, cat = '') {
       { k: 'nom', l: 'Empresa o nom', req: true, ph: 'Ex.: Estampats Vallès' },
       { k: 'cat', l: 'Què fa', half: true, list: contCats, ph: 'Ex.: Serigrafia', hint: 'Serveix per agrupar-los.' },
       { k: 'poblacio', l: 'Població', half: true, ph: 'Ex.: Sabadell' },
+      { k: 'adreca', l: 'Adreça', ph: 'Ex.: Carrer de la Indústria, 12', hint: 'Amb l\'adreça surt el botó per obrir-la al mapa.' },
       { k: 'comercial', l: 'Persona de contacte', half: true },
       { k: 'telefon', l: 'Telèfon', t: 'tel', half: true },
       { k: 'email', l: 'Email', t: 'email', half: true },
