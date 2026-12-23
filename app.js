@@ -863,7 +863,7 @@ VIEWS.inici = () => {
       <p class="mes-h">${comp} · ${pl(nFact, 'factura', 'factures')}</p>
       ${pend.length ? `<a class="mes-p" href="#despeses"><span class="dot warn"></span><span>Pendent de pagar: <b>${eur(sum(pend, d => d.total))}</b> · ${pl(pend.length, 'factura', 'factures')}</span>${ic('next')}</a>` : ''}
     </div></section>
-    <section class="sec"><div class="hub">${seccions.map(([k, l, i]) => { const [m, w] = comptes[k] || ['', '']; return `<a class="hub-i" href="#${k}"><span class="hub-ic">${ic(i)}</span><span><b>${l}</b><span>${esc(m)}${w ? ` · <em>${esc(w)}</em>` : ''}</span></span>${ic('next')}</a>`; }).join('')}</div></section>
+    <section class="sec"><div class="hub">${seccions.map(([k, l, i]) => { const [m, w] = comptes[k] || ['', '']; return `<a class="hub-i" href="#${k}"><span class="hub-ic">${ic(i)}</span><span><b>${l}</b><span>${esc(m)}${w ? ` · <em class="${k === 'incidencies' ? 'u' : ''}">${esc(w)}</em>` : ''}</span></span>${ic('next')}</a>`; }).join('')}</div></section>
     <section class="sec"><h2>Per revisar</h2>${alertsHTML(lastAlerts)}</section>
     <section class="sec"><div class="sec-h"><h2>Últimes despeses</h2><a href="#despeses">Totes</a></div>
       ${recent.length ? `<div class="rows">${recent.map(d => `<button class="row" data-act="edit-despesa" data-id="${d.id}" style="grid-template-columns:minmax(0,1fr) auto"><span><span class="t">${esc(provName(d.proveidorId) || d.concepte || '—')}</span><div class="m">${fmtDate(d.data)}${d.concepte ? ' · ' + esc(d.concepte) : ''}</div></span><span class="r amt">${eur(d.total)}</span></button>`).join('')}</div>` : '<p class="muted">Encara no n\'hi ha.</p>'}

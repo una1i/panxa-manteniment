@@ -927,3 +927,41 @@ dialog, .modal { border-radius: 16px; }
   .ph-actions::-webkit-scrollbar { display: none; }
   .ph-actions .btn { flex: none; min-height: 44px; padding: 0 14px; }
 }
+
+/* =====================================================================
+   Paleta: blau egipci (accions i on ets), blau pedra (detalls i fons
+   suaus) i vermell escarlata (urgent, avisos i comptadors).
+   ===================================================================== */
+:root {
+  --or: #1034A6; --or-d: #0B2577; --or-l: #E7ECF8;          /* blau egipci */
+  --stone: #5E7A90; --soft: #EEF2F5; --line: #DCE3E9; --line2: #E8EDF1; --ground: #FFFFFF;   /* blau pedra */
+  --bad: #D9261C; --bad-l: #FCE7E5;                          /* vermell escarlata */
+  --graph: #52606B; --mute: #7D8A94;
+}
+/* Text blanc sobre el blau */
+.btn.or, .cta, .fab, .t-or, .tk-n.ok, .quick button.main .qi, .dropzone .qi, .toast button, .brand-mark { color: #FFFFFF !important; }
+.btn.or:hover { background: var(--or-d); }
+.fab.open { background: var(--ink) !important; }
+.tk-n.ok .i { stroke: #FFFFFF; }
+.seg button.on { color: var(--or-d); }
+/* Blau pedra als detalls */
+.hub-ic, .fab-menu .qi { background: var(--soft) !important; color: var(--stone) !important; }
+.hub-ic .i { color: var(--or); }
+.xf b { color: var(--or-d); }
+.hoy .ey, .sec-h a { color: var(--stone); }
+.sec-h a:hover { color: var(--or); }
+.tk-n, .tk-n.u::before { border-color: #A9B8C4; }
+.empty { background: var(--soft); border-color: #C9D4DD; }
+.topbar .sbox { background: var(--soft); border-color: var(--line); }
+input:focus, select:focus, textarea:focus { border-color: var(--or); box-shadow: 0 0 0 3px var(--or-l); }
+/* Escarlata als detalls que avisen */
+.tabbar .count, .franja.bad .fi { background: var(--bad) !important; }
+.franja.bad { background: var(--bad-l); }
+.franja.bad .fk, .carp em, .hub-i span span .u { color: var(--bad); }
+.urg.Alta { background: #F07A6E; }
+@media (min-width: 1000px) { body:not(.nosession) .tabbar { background: var(--soft) !important; } body:not(.nosession) .tabbar a:hover { background: #E3E9EE !important; } }
+.prox a { padding: 10px 14px; border-bottom-color: var(--line2); }
+.prox a:last-child { border-bottom: 0; }
+.prox a:hover { background: var(--soft); }
+.prox a:hover .t { text-decoration: none; }
+.hub-i em.u { color: var(--bad); }
