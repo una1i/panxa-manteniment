@@ -965,3 +965,33 @@ input:focus, select:focus, textarea:focus { border-color: var(--or); box-shadow:
 .prox a:hover { background: var(--soft); }
 .prox a:hover .t { text-decoration: none; }
 .hub-i em.u { color: var(--bad); }
+
+/* =====================================================================
+   Paleta 2 (prova): blau egipci fosc #03203D per a tot el general
+   (títols, botons, on ets), blau pedra #639CC5 per als fons suaus i les
+   icones, i vermell escarlata #EB2F33 per als textos secundaris i detalls.
+   ===================================================================== */
+:root {
+  --ink: #03203D; --ink2: #0A2E52;
+  --or: #03203D; --or-d: #03203D; --or-l: #E1EDF6;
+  --stone: #3F7BA6; --soft: #EFF5FA; --line: #D3E2EE; --line2: #E4EEF6;
+  --esc: #EB2F33; --graph: #E02A2E; --mute: #6F8DA6;
+  --bad: #EB2F33; --bad-l: #FDE8E8;
+}
+.hub-ic, .fab-menu .qi { background: #E1EDF6 !important; color: #3F7BA6 !important; }
+.hub-ic .i { color: #3F7BA6; }
+.xf { background: #EFF5FA; border-color: #D3E2EE; }
+.xf b { color: var(--ink); }
+.xf span { color: var(--graph); }
+.hoy .ey, .sec-h a, .ey { color: var(--esc); }
+.sec-h a:hover { color: var(--ink); }
+.tk-n, .tk-n.u::before { border-color: #639CC5; }
+.empty { background: #EFF5FA; border-color: #B9D2E6; }
+.topbar .sbox { background: #EFF5FA; border-color: #D3E2EE; }
+.dot, .carp i { box-shadow: none; }
+.fab.open { background: var(--esc) !important; }
+@media (min-width: 1000px) { body:not(.nosession) .tabbar { background: #EFF5FA !important; } body:not(.nosession) .tabbar a:hover { background: #E1EDF6 !important; } body:not(.nosession) .tabbar a.active { background: #D6E6F2 !important; color: var(--ink) !important; } }
+.tabbar a.active .i { background: #D6E6F2 !important; }
+.tabbar a.active { color: var(--ink) !important; }
+.tabbar a:not(.active) { color: var(--mute) !important; }
+.seg button { color: var(--mute); } .seg button.on { color: var(--ink) !important; }
