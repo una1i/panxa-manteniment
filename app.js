@@ -2816,3 +2816,34 @@ Object.assign(ACTIONS, {
     setCfg('nomesCodisPersonals', on); render(); toast(on ? 'Ara només s\'entra amb codi personal' : 'El codi d\'equip torna a funcionar');
   }
 });
+
+/* ---------- Estirar cap avall per actualitzar ----------
+   Des de dalt de tot, llisca cap avall: surt la roda taronja i es tornen a carregar les dades. */
+(function () {
+  const el = document.createElement('div'); el.id = 'ptr'; el.setAttribute('aria-hidden', 'true');
+  el.innerHTML = '<svg viewBox="0 0 40 40"><circle class="ptr-bg" cx="20" cy="20" r="14"/><circle class="ptr-arc" cx="20" cy="20" r="14"/></svg>';
+  document.body.appendChild(el);
+  const MAX = 110, LLINDAR = 70;
+  let y0 = null, d = 0, ocupat = false;
+  const posa = (dist, gir) => { el.style.transform = `translate(-50%, ${dist - 52}px) rotate(${gir}deg)`; el.style.opacity = Math.min(1, dist / 40); el.style.setProperty('--p', Math.min(1, dist / LLINDAR)); };
+  const amaga = () => { el.classList.remove('roda', 'llest'); el.style.transition = 'transform .25s, opacity .25s'; posa(0, 0); setTimeout(() => { el.style.transition = ''; }, 260); };
+  const pot = e => session && !ocupat && window.scrollY <= 0 && !document.documentElement.classList.contains('lock') && !e.target.closest('input,textarea,select,dialog,.res,.tbl,.scroll');
+  window.addEventListener('touchstart', e => { y0 = e.touches.length === 1 && pot(e) ? e.touches[0].clientY : null; d = 0; }, { passive: true });
+  window.addEventListener('touchmove', e => {
+    if (y0 == null) return;
+    const dy = e.touches[0].clientY - y0;
+    if (dy <= 0 || window.scrollY > 0) { if (d) { d = 0; posa(0, 0); } return; }
+    e.preventDefault();
+    d = Math.min(MAX, dy * .5); posa(d, d * 3); el.classList.toggle('llest', d >= LLINDAR);
+  }, { passive: false });
+  window.addEventListener('touchend', async () => {
+    if (y0 == null) return; y0 = null;
+    if (d < LLINDAR) { d = 0; amaga(); return; }
+    d = 0; ocupat = true; el.style.transition = 'transform .2s'; posa(64, 0); el.classList.add('roda');
+    const t = Date.now();
+    try { if (isRemote()) { flush(); await pull(true); } else render(); } catch (e) { }
+    await new Promise(r => setTimeout(r, Math.max(0, 700 - (Date.now() - t))));
+    ocupat = false; amaga();
+    toast(isRemote() && sync.status === 'offline' ? 'Sense connexió: dades de l\'última vegada' : 'Dades actualitzades');
+  });
+})();

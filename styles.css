@@ -1026,3 +1026,20 @@ dialog, #mBody, .fab-menu { overscroll-behavior: contain; }
   body:not(.nosession) .tabbar { top: var(--tbh, 61px) !important; bottom: 0 !important; height: auto !important; overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(16px + env(safe-area-inset-bottom)) !important; z-index: 25; }
   body:not(.nosession) main { min-height: calc(100vh - var(--tbh, 61px)); }
 }
+
+/* Capçalera quieta: no es mou quan la pàgina rebota o s'estira */
+html, body { overscroll-behavior-y: none; }
+.topbar { position: fixed !important; top: 0; left: 0; right: 0; }
+body { padding-top: var(--tbh, 61px); }
+body.nosession { padding-top: 0; }
+/* Roda taronja d'actualitzar */
+#ptr { position: fixed; top: var(--tbh, 61px); left: 50%; z-index: 29; width: 40px; height: 40px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 4px 14px rgba(3, 32, 61, .18); transform: translate(-50%, -52px); opacity: 0; pointer-events: none; --p: 0; }
+#ptr svg { width: 40px; height: 40px; display: block; }
+#ptr circle { fill: none; stroke-width: 3.5; stroke-linecap: round; }
+#ptr .ptr-bg { stroke: #FFE1CF; }
+#ptr .ptr-arc { stroke: #FF6A13; stroke-dasharray: 88; stroke-dashoffset: calc(88 - 66 * var(--p)); transform: rotate(-90deg); transform-origin: 20px 20px; }
+#ptr.llest .ptr-arc { stroke-dashoffset: 22; }
+#ptr.roda svg { animation: ptr-gira .8s linear infinite; }
+#ptr.roda .ptr-arc { stroke-dashoffset: 22; }
+@keyframes ptr-gira { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { #ptr.roda svg { animation-duration: 2s; } }
