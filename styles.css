@@ -1008,3 +1008,9 @@ input:focus, select:focus, textarea:focus { border-color: var(--or); box-shadow:
 .us-codi { margin: 2px 0 14px; font: 700 26px/1.2 ui-monospace, 'SF Mono', Menlo, monospace; letter-spacing: .06em; color: var(--ink); }
 .row .t .tape { margin-left: 6px; vertical-align: 2px; }
 .pe-i { color: #3F7BA6; }
+
+/* Capçalera nítida al mòbil i a l'iPad: fons sòlid també sota la barra d'estat,
+   i sense que el contingut que hi passa per sota es vegi a través */
+.topbar { padding-top: env(safe-area-inset-top); background-color: #FFFFFF !important; -webkit-backdrop-filter: none; backdrop-filter: none; transform: translateZ(0); }
+.topbar .in { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+.brand-x { image-rendering: auto; -webkit-backface-visibility: hidden; }
