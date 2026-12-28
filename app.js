@@ -2250,7 +2250,7 @@ const generals = () => tks().filter(t => t.tipus === 'puntual' && !t.limit);
 const enRutina = id => db.tasques.some(r => r.tipus === 'rutina' && r.activa !== false && (!r.fins || r.fins >= today()) && (r.passos || []).some(p => p.tid === id));
 const rutinaDe = id => db.tasques.find(r => r.tipus === 'rutina' && r.activa !== false && (r.passos || []).some(p => p.tid === id));
 function perLabel(t, per) {
-  if (per === 'u') return t.limit ? 'Fins al ' + fmtDate(t.limit) : 'Sense data límit';
+  if (per === 'u') return t.limit ? diaHora(t) : 'Sense data';
   if (per === perKey(t)) return t.freq === 'Cada setmana' ? 'Aquesta setmana' : t.freq === 'Cada mes' ? 'Aquest mes' : 'Avui';
   if (t.freq === 'Cada mes') return `${MONTHS_LONG[+per.slice(5, 7) - 1]} ${per.slice(0, 4)}`;
   if (t.freq === 'Cada dia') { const d = parseYmd(per); return `Del ${DIES_L[d.getDay()].toLowerCase()} ${d.getDate()}/${d.getMonth() + 1}`; }
@@ -2286,7 +2286,7 @@ function feinaActual() {
     const grup = arr ? 'avui' : t.tipus === 'rutina' ? (t.freq === 'Cada setmana' ? 'setmana' : t.freq === 'Cada mes' ? 'mes' : 'avui')
       : t.limit && t.limit < av ? 'tard' : t.limit === av ? 'avui' : t.limit ? 'data' : 'puntual';
     return { t, per, s, grup, arr };
-  }).sort((a, b) => urgRank(b.t) - urgRank(a.t) || String(a.t.limit || '9').localeCompare(String(b.t.limit || '9')) || a.t.titol.localeCompare(b.t.titol, 'ca'));
+  }).sort((a, b) => urgRank(b.t) - urgRank(a.t) || String(a.t.limit || '9').localeCompare(String(b.t.limit || '9')) || String(a.t.hora || '99').localeCompare(String(b.t.hora || '99')) || a.t.titol.localeCompare(b.t.titol, 'ca'));
 }
 function triaGenerals(src) {
   const ja = (src.passos || []).filter(p => p.tid).map(p => p.tid);
@@ -2442,7 +2442,7 @@ VIEWS.tasca = () => {
       ${t.notes ? `<p style="white-space:pre-wrap;margin-top:0">${esc(t.notes)}</p>` : ''}${esResp(t) && isAdmin() ? quiFaHTML(t) : ''}
       <div class="tk-prog"><b>${s.done ? 'Tot fet' : `${s.n} de ${s.tot}`}</b><div class="progress"><div style="width:${(s.n / s.tot * 100).toFixed(1)}%"></div></div></div>
       <div class="chk">${passosDe(t).map(p => { const f = s.fet[p.id], on = !!f?.v; return `<button class="${on ? 'on' : ''}" role="checkbox" aria-checked="${on}" data-act="tk-check" data-id="${t.id}" data-p="${esc(p.id)}" data-per="${esc(per)}" ${obert ? '' : 'disabled'}><span class="bx">${ic('check')}</span><span><span class="tx">${esc(unic ? 'Marcar com a feta' : p.tx)}</span>${on ? `<small>${esc(f.per)} · ${ago(f.t)}</small>` : ''}</span></button>`; }).join('')}</div>
-      ${obert ? `<div class="big-actions">${!t.assignat && !s.done ? (s.qui === me() ? btn('tk-take', 'Deixar-la oberta', 'line', 'x', `data-id="${t.id}" data-v=""`) : btn('tk-take', "M'hi poso jo", 'ink', 'user', `data-id="${t.id}" data-v="1"`)) : ''}${btn('tk-note', 'Afegir nota', 'line', 'msg', `data-id="${t.id}"`)}${btn('new-inc', 'Avisar incidència', 'line', 'alert')}</div>` : per !== ara ? `<p class="small muted">${per > ara ? 'Encara no toca: es podrà marcar quan arribi el dia.' : 'Aquest període ja està tancat: només es pot consultar.'}</p>` : ''}
+      ${obert ? `<div class="big-actions">${!t.assignat && !s.done ? (s.qui === me() ? btn('tk-take', 'Deixar-la oberta', 'line', 'x', `data-id="${t.id}" data-v=""`) : btn('tk-take', "M'hi poso jo", 'ink', 'user', `data-id="${t.id}" data-v="1"`)) : ''}${btn('tk-note', 'Afegir nota', 'line', 'msg', `data-id="${t.id}"`)}${isAdmin() && t.tipus === 'puntual' && !s.done ? btn('tk-assigna', t.limit ? 'Canviar dia o persona' : 'Assignar dia i persona', 'line', 'cal', `data-id="${t.id}"`) : ''}${btn('new-inc', 'Avisar incidència', 'line', 'alert')}</div>` : per !== ara ? `<p class="small muted">${per > ara ? 'Encara no toca: es podrà marcar quan arribi el dia.' : 'Aquest període ja està tancat: només es pot consultar.'}</p>` : ''}
     </div><section>
       <h2>Notes</h2>${s.notes.length ? `<ul class="timeline">${s.notes.map(n => `<li><div class="w"><b>${esc(n.per)}</b> · ${ago(n.t)}</div><div class="tx">${esc(n.tx)}</div></li>`).join('')}</ul>` : '<p class="muted small">Cap nota. Serveix per dir què ha faltat o què has trobat.</p>'}
       ${ant.length ? `<h2 style="margin-top:26px">Historial</h2>` + `<div class="hist">${ant.map(k => { const x = estatTasca(t, k); return `<a href="#tasca-${t.id}${k === ara ? '' : '-' + k}" class="${k === per ? 'cur' : ''}"><span>${esc(perLabel(t, k))}</span><span class="tape ${x.done ? 't-ok' : k === ara ? '' : x.n ? 't-warn' : 't-bad'}">${x.done ? 'Feta' : `${x.n}/${x.tot}`}</span></a>`; }).join('')}</div>` : ''}
@@ -2451,6 +2451,27 @@ VIEWS.tasca = () => {
 };
 
 /* ---------- CALENDARI ---------- */
+/* «Avui a les 10:00», «Dm 30/12, durant el dia»… */
+function diaHora(t) {
+  if (!t.limit) return '';
+  const d = parseYmd(t.limit), dd = days(today(), t.limit);
+  const dia = dd === 0 ? 'Avui' : dd === 1 ? 'Demà' : `${DIES_L[d.getDay()].slice(0, 2)} ${d.getDate()}/${d.getMonth() + 1}`;
+  return t.hora ? `${dia} a les ${t.hora}` : `${dia}, durant el dia`;
+}
+function formAssigna(id) {
+  const t = TK(id); if (!t) return;
+  openForm({
+    title: 'Assignar tasca', saveLabel: 'Assignar',
+    top: `<p class="muted" style="margin-top:0">${esc(t.titol)}</p>`,
+    values: { assignat: t.assignat || '', limit: t.limit || today(), hora: t.hora || '' },
+    fields: [
+      { k: 'assignat', l: 'Per a qui?', t: 'select', opts: () => [['', "Tot l'equip"], ...team().map(n => [n, n === me() ? `${n} (jo)` : n])] },
+      { k: 'limit', l: 'Quin dia?', t: 'date', half: true, req: true },
+      { k: 'hora', l: 'Hora', t: 'time', half: true, hint: 'Opcional. Sense hora, es fa durant el dia.' }
+    ],
+    onSave: v => { put('tasques', { ...t, ...v }); render(); toast(v.assignat ? `Assignada a ${v.assignat}` : 'Desat'); }
+  });
+}
 const DIES_L = { 1: 'Dilluns', 2: 'Dimarts', 3: 'Dimecres', 4: 'Dijous', 5: 'Divendres', 6: 'Dissabte', 0: 'Diumenge' };
 function feinaDia(d) {
   const k = ymd(d), last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(), f = state.tk;
@@ -2571,7 +2592,7 @@ function formTasca(tipus, id, preset = {}) {
       { k: 'zona', l: 'On?', half: true, list: zones, ph: 'Opcional' },
       ...(tipus === 'rutina' ? [{ k: 'freq', l: 'Cada quant?', t: 'radios', opts: () => FREQ.map(f => [f, FREQ_L[f]]) }] : []),
       ...(tipus !== 'plantilla' ? [{ k: 'assignat', l: 'Per a qui?', t: 'select', half: true, opts: () => [['', "Tot l'equip"], ...team().map(n => [n, n === me() ? `${n} (jo)` : n])], hint: "Tot l'equip: la pot agafar qui vulgui." }] : []),
-      ...(tipus === 'puntual' ? [{ k: 'limit', l: 'Data límit', t: 'date', half: true, hint: 'Opcional. Sense data, és una tasca general: no surt al calendari i queda a la llista que veu tot l\'equip.' }] : []),
+      ...(tipus === 'puntual' ? [{ k: 'limit', l: 'Quin dia?', t: 'date', half: true, hint: 'Opcional. Sense dia, és una tasca general: no surt al calendari i queda a la llista que veu tot l\'equip.' }, { k: 'hora', l: 'Hora', t: 'time', half: true, hint: 'Opcional. Sense hora, es fa durant el dia.' }] : []),
       ...(tipus !== 'plantilla' ? [{ k: 'urgencia', l: 'Prioritat', t: 'radios', opts: () => URG, hint: tipus === 'rutina' ? 'Les tasques es mostren per ordre de prioritat, també les que passen d\'un dia a un altre.' : '' }] : []),
       { k: 'passos', l: tipus === 'rutina' ? 'Altres punts (un per línia)' : 'Checklist (un punt per línia)', t: 'textarea', ph: 'Encendre llums\nRevisar matalassos\nComprovar autoasseguradors', hint: 'Deixa-ho buit si la tasca és una sola cosa.' },
       { k: 'notes', l: 'Explicació', t: 'textarea' }
@@ -2675,7 +2696,8 @@ Object.assign(ACTIONS, {
   'cont-pres-del': async (b, id) => { const c = P(id); if (!c) return; const p = (c.pressupostos || []).find(x => x.id === b.dataset.p); if (!p || !(await askConfirm(`Esborrar el pressupost «${p.concepte}»?`))) return; c.pressupostos = c.pressupostos.filter(x => x !== p); put('proveidors', c); render(); toast('Pressupost esborrat'); },
   'new-resp': () => formTasca('puntual', null, { area: RESP }),
   'resp-f': b => { state.resp = b.dataset.v; render(); },
-  'pe-sp': b => { setEsp(b.dataset.v); render(); }
+  'pe-sp': b => { setEsp(b.dataset.v); render(); },
+  'tk-assigna': (b, id) => formAssigna(id)
 });
 
 /* ---------- USUARIS I ACCESSOS ----------
