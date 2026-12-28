@@ -1014,3 +1014,15 @@ input:focus, select:focus, textarea:focus { border-color: var(--or); box-shadow:
 .topbar { padding-top: env(safe-area-inset-top); background-color: #FFFFFF !important; -webkit-backdrop-filter: none; backdrop-filter: none; transform: translateZ(0); }
 .topbar .in { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
 .brand-x { image-rendering: auto; -webkit-backface-visibility: hidden; }
+
+/* Finestres i menú «Nou»: el fons no es mou ni respon */
+html.lock { overflow: hidden; }
+html.lock body { overflow: hidden; overscroll-behavior: none; }
+dialog, #mBody, .fab-menu { overscroll-behavior: contain; }
+#fabBg { position: fixed; inset: 0; z-index: 39; background: rgba(3, 32, 61, .18); }
+#fabBg[hidden] { display: none; }
+/* Barra lateral fixa, sense tapar res i amb desplaçament propi si no hi cap */
+@media (min-width: 1000px) {
+  body:not(.nosession) .tabbar { top: var(--tbh, 61px) !important; bottom: 0 !important; height: auto !important; overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(16px + env(safe-area-inset-bottom)) !important; z-index: 25; }
+  body:not(.nosession) main { min-height: calc(100vh - var(--tbh, 61px)); }
+}

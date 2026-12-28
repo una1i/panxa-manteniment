@@ -1529,7 +1529,22 @@ document.addEventListener('input', e => {
   render();
   const n = $('[data-search]'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (er) { } }
 });
-function toggleFab(force) { const m = $('#fabMenu'), open = force ?? m.hidden; m.hidden = !open; $('#fab').classList.toggle('open', open); $('#fab').setAttribute('aria-expanded', open); }
+function toggleFab(force) { const m = $('#fabMenu'), open = force ?? m.hidden; m.hidden = !open; $('#fab').classList.toggle('open', open); $('#fab').setAttribute('aria-expanded', open); fabBg().hidden = !open; bloqueig(); }
+/* Quan hi ha una finestra o el menú «Nou» obert, la pàgina de darrere no es mou ni respon */
+function fabBg() {
+  let b = $('#fabBg');
+  if (!b) { b = document.createElement('div'); b.id = 'fabBg'; b.hidden = true; $('#fabMenu').before(b); ['click', 'touchmove', 'wheel'].forEach(ev => b.addEventListener(ev, e => { e.preventDefault(); e.stopPropagation(); if (ev === 'click') toggleFab(false); }, { passive: false })); }
+  return b;
+}
+let _lockY = null;
+function bloqueig() {
+  const on = !!document.querySelector('dialog[open]') || !$('#fabMenu').hidden;
+  if (on && _lockY == null) { _lockY = window.scrollY; document.documentElement.classList.add('lock'); }
+  else if (!on && _lockY != null) { const y = _lockY; _lockY = null; document.documentElement.classList.remove('lock'); if (Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y); }
+}
+document.querySelectorAll('dialog').forEach(d => { new MutationObserver(bloqueig).observe(d, { attributes: true, attributeFilter: ['open'] }); d.addEventListener('close', bloqueig); });
+/* La barra lateral comença just on acaba la capçalera, mesuri el que mesuri */
+if (window.ResizeObserver) new ResizeObserver(() => { const h = $('#topbar')?.offsetHeight; if (h) document.documentElement.style.setProperty('--tbh', h + 'px'); }).observe($('#topbar'));
 
 /* ---------- Esborrar amb desfer ---------- */
 const QUE = { despeses: 'aquesta despesa (i la seva factura)', preus: 'aquest preu', materials: 'aquest material' };
