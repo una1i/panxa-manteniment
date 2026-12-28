@@ -30,7 +30,7 @@ const isOficial = p => !esC(p) && (!p?.estat || p.estat === 'Oficial');
 const candidats = () => db.proveidors.filter(p => !esC(p) && !isOficial(p));
 const checkCount = p => CAND_CHECK.filter(([k]) => p.check && p.check[k]).length;
 const DEFAULT_AREES = ['Monitors', 'Recepció', 'Bar', 'Neteja', 'Esdeveniments'];
-const COLLS = ['incidencies', 'proveidors', 'productes', 'preus', 'despeses', 'projectes', 'materials', 'tasques', 'registres'];
+const COLLS = ['incidencies', 'proveidors', 'productes', 'preus', 'despeses', 'projectes', 'materials', 'tasques', 'registres', 'usuaris'];
 const LIBS = {
   pdf: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
   pdfWorker: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js',
@@ -176,7 +176,7 @@ const cacheKey = () => isRemote() ? 'cache:' + session.url : 'db';
 
 /* ================= DADES ================= */
 const defaultConfig = () => ({ categories: [...DEFAULT_CATS], iva: 21, nifPropi: '', estrellaId: '', autoLlegir: true, equip: [], zones: [], arees: [...DEFAULT_AREES], carpM: [] });
-const emptyDb = () => ({ v: 3, config: defaultConfig(), incidencies: [], proveidors: [], productes: [], preus: [], despeses: [], projectes: [], materials: [], tasques: [], registres: [] });
+const emptyDb = () => ({ v: 3, config: defaultConfig(), incidencies: [], proveidors: [], productes: [], preus: [], despeses: [], projectes: [], materials: [], tasques: [], registres: [], usuaris: [] });
 function normalize(raw) {
   const d = emptyDb();
   if (raw && typeof raw === 'object') {
@@ -309,6 +309,7 @@ async function pull(quiet) {
     if (!r.ok) { if (r.auth === false) return authLost(r.error); if (!quiet && r.error) toast(r.error); setSync('offline'); return; }
     sync.srv = r.versio || 0;
     if (session.role !== r.role) { session.role = r.role; saveSession(); }
+    if (r.jo) { const u = r.jo.personal && r.jo.nom ? r.jo.nom : session.user; if (JSON.stringify(session.jo) !== JSON.stringify(r.jo) || u !== session.user) { session.jo = r.jo; session.user = u; saveSession(); } }
     db = normalize(r.db);
     setBase(db);
     sync.failed.forEach(f => applyOp(f.op));
@@ -422,7 +423,7 @@ function ensureProd(n, extra = {}) {
 const baseOf = d => num(d.total) / (1 + num(d.iva) / 100);
 const ivaOf = d => num(d.total) - baseOf(d);
 const zones = () => [...new Set([...(db.config.zones || []), ...db.incidencies.map(i => i.zona), ...db.materials.map(m => m.zona), ...db.tasques.map(t => t.zona)].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ca'));
-const team = () => [...new Set([...(db.config.equip || []), me()].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ca'));
+const team = () => [...new Set([...(db.config.equip || []), ...(db.usuaris || []).filter(u => u.actiu !== false).map(u => u.nom), me()].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ca'));
 const openInc = () => db.incidencies.filter(i => i.estat !== 'Feta');
 const urgRank = i => URG.indexOf(i.urgencia || 'Normal');
 const sortInc = list => [...list].sort((a, b) => (a.estat === 'Feta') - (b.estat === 'Feta') || urgRank(b) - urgRank(a) || String(b.creat || '').localeCompare(String(a.creat || '')));
@@ -637,7 +638,8 @@ function renderChrome() {
   $('#tbAvatar').textContent = initials(me());
   if (isAdmin()) {
     const R_VIEWS = ['tasques', 'carpeta', 'tasca', 'responsables', 'control', 'calendari'];
-    const act = ([v, s]) => s === '' ? ['mes', 'config', 'personalitza'].includes(state.view) : s !== sp ? false : s === 'r' ? (v === 'inici' ? state.view === 'inici' : state.view !== 'inici' && !['mes', 'config', 'personalitza'].includes(state.view)) : !['mes', 'config', 'personalitza'].includes(state.view);
+    const MES_V = ['mes', 'config', 'personalitza', 'usuaris', 'usuari'];
+    const act = ([v, s]) => s === '' ? MES_V.includes(state.view) : s !== sp ? false : s === 'r' ? (v === 'inici' ? state.view === 'inici' : state.view !== 'inici' && !MES_V.includes(state.view)) : !MES_V.includes(state.view);
     const T = [['inici', 'r', 'Avui', 'home'], ['tasques', 'r', nomEsp('r'), 'check'], ['inici', 'm', nomEsp('m'), 'wrench'], ['inici', 'c', nomEsp('c'), 'phone'], ['mes', '', 'Més', 'more']];
     $('#tabbar').innerHTML = T.map(t => `<a href="#${t[0]}" ${t[1] ? `data-tsp="${t[1]}" data-v="${t[0]}"` : ''} class="${act(t) ? 'active' : ''}">${ic(t[3])}<span>${esc(t[2])}</span>${t[1] === 'r' && t[0] === 'tasques' && tkN ? `<span class="count">${tkN}</span>` : t[1] === 'm' && open ? `<span class="count">${open}</span>` : ''}</a>`).join('');
   } else {
@@ -735,9 +737,9 @@ function viewConnect() {
       <h2>${invite.code ? "T'han convidat a l'equip" : "Entra amb l'equip"}</h2>
       <p class="muted small" style="margin-top:-4px">Totes les dades es guarden al full de Google del rocòdrom, i tothom veu el mateix.</p>
       <div class="fields">
-        <div class="field"><label for="cName">El teu nom <span class="req">*</span></label><input id="cName" autocomplete="name" placeholder="Ex.: Marta" value="${esc(session?.user || '')}"></div>
+        <div class="field"><label for="cName">El teu nom</label><input id="cName" autocomplete="name" placeholder="Ex.: Marta" value="${esc(session?.user || '')}"><div class="hint">Si entres amb un codi personal, no cal: l'app ja sap qui ets.</div></div>
         <div class="field" ${invite.url ? 'hidden' : ''}><label for="cUrl">Adreça del full (URL de l'Apps Script) <span class="req">*</span></label><input id="cUrl" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(invite.url)}"></div>
-        <div class="field half" ${invite.code ? 'hidden' : ''}><label for="cCode">Codi d'equip <span class="req">*</span></label><input id="cCode" autocomplete="off" value="${esc(invite.code)}"></div>
+        <div class="field half" ${invite.code ? 'hidden' : ''}><label for="cCode">El teu codi <span class="req">*</span></label><input id="cCode" autocomplete="off" value="${esc(invite.code)}"></div>
         <div class="field ${invite.code ? '' : 'half'}"><label for="cPin">PIN de responsable</label><input id="cPin" type="password" inputmode="numeric" autocomplete="off" placeholder="Només si ets el responsable"><label class="small muted" style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="cRec" style="width:20px;height:20px;accent-color:var(--or)"> Recorda el PIN en aquest dispositiu</label><div class="hint">Deixa-ho sense marcar a l'ordinador de recepció o a qualsevol aparell compartit.</div></div>
       </div>
       <p id="cErr" class="small" style="color:var(--bad);min-height:1.2em;margin:10px 0 0"></p>
@@ -763,14 +765,15 @@ function bindConnect() {
     e.preventDefault();
     const s = { mode: 'remote', url: $('#cUrl').value.trim(), code: $('#cCode').value.trim(), pin: $('#cPin').value.trim(), recPin: !!$('#cRec')?.checked, user: $('#cName').value.trim() };
     const err = $('#cErr');
-    if (!s.user) return err.textContent = 'Escriu el teu nom.';
     if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(s.url)) return err.textContent = "L'adreça ha de començar per https://script.google.com/";
-    if (!s.code) return err.textContent = "Escriu el codi d'equip (el responsable també).";
+    if (!s.code) return err.textContent = "Escriu el teu codi personal o el codi d'equip.";
     const b = $('#cGo'); b.disabled = true; err.textContent = ''; b.lastChild.textContent = 'Connectant…';
     try {
       const r = await api('login', {}, s);
       if (!r.ok) throw new Error(r.error || 'No ha funcionat');
-      s.role = r.role;
+      if (r.jo?.personal && r.jo.nom) s.user = r.jo.nom;
+      if (!s.user) throw new Error('Escriu el teu nom.');
+      s.role = r.role; s.jo = r.jo || null;
       const local = normalize(await store.get('kv', 'db'));
       session = s; saveSession(); loadQueue();
       db = normalize(await store.get('kv', cacheKey()));
@@ -863,7 +866,7 @@ VIEWS.inici = () => {
       <p class="mes-h">${comp} · ${pl(nFact, 'factura', 'factures')}</p>
       ${pend.length ? `<a class="mes-p" href="#despeses"><span class="dot warn"></span><span>Pendent de pagar: <b>${eur(sum(pend, d => d.total))}</b> · ${pl(pend.length, 'factura', 'factures')}</span>${ic('next')}</a>` : ''}
     </div></section>
-    <section class="sec"><div class="hub">${seccions.map(([k, l, i]) => { const [m, w] = comptes[k] || ['', '']; return `<a class="hub-i" href="#${k}"><span class="hub-ic">${ic(i)}</span><span><b>${l}</b><span>${esc(m)}${w ? ` · <em class="${k === 'incidencies' ? 'u' : ''}">${esc(w)}</em>` : ''}</span></span>${ic('next')}</a>`; }).join('')}</div></section>
+    <section class="sec"><div class="hub">${seccions.map(([k, l, i]) => { const [m, w] = comptes[k] || ['', '']; return `<a class="hub-i" href="#${k}"><span class="hub-ic" ${icCol(k) ? `style="--hc:${icCol(k)}"` : ''}>${ic(i)}</span><span><b>${l}</b><span>${esc(m)}${w ? ` · <em class="${k === 'incidencies' ? 'u' : ''}">${esc(w)}</em>` : ''}</span></span>${ic('next')}</a>`; }).join('')}</div></section>
     <section class="sec"><h2>Per revisar</h2>${alertsHTML(lastAlerts)}</section>
     <section class="sec"><div class="sec-h"><h2>Últimes despeses</h2><a href="#despeses">Totes</a></div>
       ${recent.length ? `<div class="rows">${recent.map(d => `<button class="row" data-act="edit-despesa" data-id="${d.id}" style="grid-template-columns:minmax(0,1fr) auto"><span><span class="t">${esc(provName(d.proveidorId) || d.concepte || '—')}</span><div class="m">${fmtDate(d.data)}${d.concepte ? ' · ' + esc(d.concepte) : ''}</div></span><span class="r amt">${eur(d.total)}</span></button>`).join('')}</div>` : '<p class="muted">Encara no n\'hi ha.</p>'}
@@ -1382,7 +1385,7 @@ VIEWS.informes = () => {
 
 /* ---------- MÉS (mòbil) ---------- */
 VIEWS.mes = () => {
-  const nav = isAdmin() ? [['responsables', nomDe('responsables', 'r') || 'Responsables', 'user'], ['calendari', 'Calendari de tasques', 'cal'], ['control', nomDe('control', 'r') || 'Control', 'chart']] : navAra().slice(4);
+  const nav = isAdmin() ? [['responsables', nomDe('responsables', 'r') || 'Responsables', 'user'], ['calendari', 'Calendari de tasques', 'cal'], ['control', nomDe('control', 'r') || 'Control', 'chart'], ['usuaris', 'Usuaris i accessos', 'lock']] : navAra().slice(4);
   return `${ph('Més')}
     <div class="rows">${nav.map(([k, l, i]) => `<a class="row" href="#${k}" ${isAdmin() ? `data-tsp="r" data-v="${k}"` : ''} style="grid-template-columns:auto minmax(0,1fr) auto"><span class="qi" style="display:grid">${ic(i)}</span><span class="t">${l}</span>${ic('next')}</a>`).join('')}
       ${isAdmin() ? `<a class="row" href="#personalitza" style="grid-template-columns:auto minmax(0,1fr) auto"><span style="display:grid">${ic('edit')}</span><span class="t">Personalitza: noms, colors, carpetes i menú</span>${ic('next')}</a>` : ''}
@@ -1397,10 +1400,10 @@ VIEWS.config = () => {
   return `${ph('Configuració')}
     <section class="sec" style="margin-top:0"><h2>El meu perfil</h2><div class="sheet pad">
       <div class="fields" style="padding:0">
-        <div class="field half"><label for="pName">Nom</label><input id="pName" value="${esc(me())}"></div>
+        <div class="field half"><label for="pName">Nom</label><input id="pName" value="${esc(me())}" ${session?.jo?.personal ? 'readonly' : ''}>${session?.jo?.personal ? '<div class="hint">El nom el posa el responsable a Usuaris.</div>' : ''}</div>
         <div class="field half"><label>Accés</label><div style="padding-top:10px">${isAdmin() ? `<span class="tape t-or">Responsable</span>` : '<span class="tape">Equip</span>'} <span class="small muted">${isRemote() ? 'Dades compartides al full de Google' : 'Només en aquest dispositiu'}</span></div></div>
       </div>
-      <div class="big-actions" style="margin-bottom:0">${btn('save-profile', 'Desar nom', 'ink')}${isRemote() && !isAdmin() ? btn('become-admin', 'Sóc el responsable', 'line', 'lock') : ''}${btn('logout', isRemote() ? 'Tancar sessió' : 'Connectar amb el full de Google', 'line', isRemote() ? 'out' : 'link')}</div>
+      <div class="big-actions" style="margin-bottom:0">${session?.jo?.personal ? '' : btn('save-profile', 'Desar nom', 'ink')}${isRemote() && !isAdmin() ? btn('become-admin', 'Sóc el responsable', 'line', 'lock') : ''}${btn('logout', isRemote() ? 'Tancar sessió' : 'Connectar amb el full de Google', 'line', isRemote() ? 'out' : 'link')}</div>
     </div></section>
     ${isRemote() ? `<section class="sec"><h2>Connexió</h2><div class="sheet pad">
       <p style="margin-top:0"><span class="sync" data-label="no"></span> <b>${esc({ ok: 'Tot desat', saving: 'Desant…', offline: 'Sense connexió', local: '' }[sync.status])}</b>${sync.queue.length ? ` · ${pl(sync.queue.length, 'canvi pendent', 'canvis pendents')} d'enviar` : ''}</p>
@@ -2126,6 +2129,7 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
 const barreja = (a, b, p) => hex(rgb(a).map((v, i) => v + (rgb(b)[i] - v) * p));
 const fins = (c, cap, fons, min) => { let o = c; for (let p = 0; p <= 1 && contrast(o, fons) < min; p += .05) o = barreja(c, cap, p); return o; };
 const okHex = (c, d) => /^#[0-9a-f]{6}$/i.test(c || '') ? c : d;
+const icCol = k => okHex(db.config.iconCols?.[k], '');
 const sobre = c => contrast(okHex(c, '#161514'), '#161514') >= contrast(okHex(c, '#161514'), '#FFFFFF') ? '#161514' : '#FFFFFF';
 function pintaTema(sp) {
   const st = document.documentElement.style, cap = okHex(ESPS(sp).col, ESP_DEF[sp].col), tx = sobre(cap), acc = ESPS(sp).acc || db.config.accent;
@@ -2151,8 +2155,8 @@ VIEWS.personalitza = () => {
     <section class="sec" style="margin-top:0" ${sp === 'c' ? 'hidden' : ''}><div class="sec-h"><h2>Carpetes de tasques</h2></div><div class="sheet pe-l">
       ${cs.map((a, i) => `<div class="pe-r"><span class="cf" style="--c:${areaCol(a)};--t:${sobre(areaCol(a))}">${ic(carpIco(a))}</span><button class="pe-n" data-act="pe-carp" data-k="${esc(a)}">${esc(a)}</button><span class="pe-b">${ord(a, i, cs.length - 1, 'carp-mou')}<button class="ibtn" data-act="pe-carp" data-k="${esc(a)}" aria-label="Editar ${esc(a)}">${ic('edit')}</button></span></div>`).join('') || '<p class="muted" style="margin:0 0 12px">Encara no n\'hi ha cap.</p>'}
       ${btn('new-carp', 'Nova carpeta', 'line', 'plus')}</div></section></div>
-    <section class="sec"><h2>Menú</h2><p class="muted" style="margin-top:-6px">Escriu-hi el nom que vulguis, ordena les seccions i amaga les que no facis servir.</p><div class="sheet pe-l">
-      ${men.map((x, i) => { const on = !x.off || x.k === 'inici'; if (on) vis++; return `<div class="pe-r ${on ? '' : 'off'}"><span class="pe-i">${ic(N[x.k][2])}</span><span><input data-pemenu="${x.k}" id="pm_${x.k}" maxlength="24" value="${esc(x.nom || N[x.k][1])}" aria-label="Nom de ${N[x.k][1]}"></span><span class="pe-b">${on && vis <= 4 ? '<span class="tape t-ok">Barra</span>' : ''}${x.k === 'inici' ? '' : `<button class="btn line sm" data-act="menu-off" data-k="${x.k}">${on ? 'Amagar' : 'Mostrar'}</button>`}${ord(x.k, i, ult, 'menu-mou')}</span></div>`; }).join('')}</div></section>
+    <section class="sec"><h2>Menú</h2><p class="muted" style="margin-top:-6px">Escriu-hi el nom que vulguis, ordena les seccions i amaga les que no facis servir.${sp === 'm' ? ' Toca el quadre de color per canviar el color de la icona.' : ''}</p><div class="sheet pe-l">
+      ${men.map((x, i) => { const on = !x.off || x.k === 'inici'; if (on) vis++; return `<div class="pe-r ${on ? '' : 'off'}"><span class="pe-i" ${sp === 'm' && icCol(x.k) ? `style="color:${icCol(x.k)}"` : ''}>${ic(N[x.k][2])}</span><span><input data-pemenu="${x.k}" id="pm_${x.k}" maxlength="24" value="${esc(x.nom || N[x.k][1])}" aria-label="Nom de ${N[x.k][1]}"></span><span class="pe-b">${sp === 'm' && x.k !== 'inici' ? `<label class="pe-col" title="Color de la icona"><input type="color" data-picol="${x.k}" value="${icCol(x.k) || '#3F7BA6'}" aria-label="Color de la icona de ${esc(x.nom || N[x.k][1])}"></label>` : ''}${on && vis <= 4 ? '<span class="tape t-ok">Barra</span>' : ''}${x.k === 'inici' ? '' : `<button class="btn line sm" data-act="menu-off" data-k="${x.k}">${on ? 'Amagar' : 'Mostrar'}</button>`}${ord(x.k, i, ult, 'menu-mou')}</span></div>`; }).join('')}</div></section>
     <section class="sec"><h2>Més coses que pots canviar</h2><div class="rows">
       <a class="row" href="#config" style="grid-template-columns:auto minmax(0,1fr) auto">${ic('user')}<span><span class="t">Equip, zones i categories de despesa</span><div class="m">A Configuració</div></span>${ic('next')}</a>
       <a class="row" href="#tasques" style="grid-template-columns:auto minmax(0,1fr) auto">${ic('check')}<span><span class="t">Tasques, rutines i plantilles</span><div class="m">Obre'n una i prem Editar</div></span>${ic('next')}</a></div>
@@ -2168,6 +2172,7 @@ document.addEventListener('change', e => {
   else if (t.dataset.pemenu) setMenu(l => { const x = l.find(q => q.k === t.dataset.pemenu), v = nom(t.value); x.nom = v === N[x.k][1] ? '' : v; });
   else if (t.name === 'peCol' || t.dataset.own === 'peCol') setEspCfg('col', t.value);
   else if (t.name === 'peAcc' || t.dataset.own === 'peAcc') setEspCfg('acc', t.value);
+  else if (t.dataset.picol) setCfg('iconCols', { ...(db.config.iconCols || {}), [t.dataset.picol]: t.value });
   else return;
   /* si el focus ja és a un altre camp, s'hi torna després de repintar */
   setTimeout(() => { const id = document.activeElement?.id; render(); if (id) document.getElementById(id)?.focus(); toast('Desat'); }, 220);
@@ -2192,14 +2197,16 @@ const arees = () => [MANT, ...areesR()];
 const esp = () => isAdmin() ? state.sp : 'r';
 const areaOf = x => x?.area || MANT;
 const areaDef = () => esp() === 'm' ? MANT : areesR()[0];
-const delEsp = x => (areaOf(x) === MANT) === (esp() === 'm') && (isAdmin() || !esResp(x));
+const delEsp = x => (areaOf(x) === MANT) === (esp() === 'm') && (isAdmin() || !esResp(x)) && (isAdmin() || !carpsMeves() || carpsMeves().includes(areaOf(x)) || x.assignat === me());
+/* Carpetes que pot veure un monitor (null = totes). Les tria el responsable a Usuaris. */
+const carpsMeves = () => { const c = session?.jo?.carpetes || []; return isAdmin() || !c.length ? null : c; };
 const areesProv = p => p?.arees?.length ? p.arees : [MANT];
 const provEsp = p => !esC(p) && (esp() === 'm' ? areesProv(p).includes(MANT) : areesProv(p).some(a => a !== MANT));
 const dsp = () => db.despeses.filter(delEsp);
 const tks = () => db.tasques.filter(delEsp);
 const prodEsp = p => { const o = pricesFor(p.id).map(x => P(x.proveidorId)).filter(Boolean); return !o.length || o.some(provEsp); };
 const CARP_COLS = ['#2A5E9E', '#7B4BC4', '#00807F', '#1E7F46', '#C22F1C', '#B5177A', '#8A6A00', '#5A554F'];
-const carps = () => esp() === 'm' ? db.config.carpM || [] : areesR();
+const carps = () => esp() === 'm' ? db.config.carpM || [] : carpsMeves() ? areesR().filter(a => carpsMeves().includes(a)) : areesR();
 const carpDe = t => esp() === 'm' ? t.sub || '' : areaOf(t);
 const cKey = a => (esp() === 'm' ? 'm:' : '') + a;
 const areaCol = a => db.config.carpCols?.[cKey(a)] || CARP_COLS[Math.max(0, carps().indexOf(a)) % CARP_COLS.length];
@@ -2270,11 +2277,14 @@ function feinaActual() {
   return tks().filter(t => t.tipus === 'puntual' || (t.tipus === 'rutina' && t.activa !== false && ((toca(t) && potAvui(t)) || arrossegada(t)))).map(t => {
     const arr = t.tipus === 'rutina' && !(toca(t) && potAvui(t)) ? arrossegada(t) : '';
     const per = arr || perKey(t), s = estatTasca(t, per);
-    const grup = arr ? 'tard' : t.tipus === 'rutina' ? (t.freq === 'Cada setmana' ? 'setmana' : t.freq === 'Cada mes' ? 'mes' : 'avui')
+    /* la que ve d'un altre dia se suma a les d'avui i s'ordena per prioritat amb les altres */
+    const grup = arr ? 'avui' : t.tipus === 'rutina' ? (t.freq === 'Cada setmana' ? 'setmana' : t.freq === 'Cada mes' ? 'mes' : 'avui')
       : t.limit && t.limit < av ? 'tard' : t.limit === av ? 'avui' : 'puntual';
-    return { t, per, s, grup };
+    return { t, per, s, grup, arr };
   }).sort((a, b) => urgRank(b.t) - urgRank(a.t) || String(a.t.limit || '9').localeCompare(String(b.t.limit || '9')) || a.t.titol.localeCompare(b.t.titol, 'ca'));
 }
+const DIES_LL = ['diumenge', 'dilluns', 'dimarts', 'dimecres', 'dijous', 'divendres', 'dissabte'];
+const deDia = k => 'de ' + DIES_LL[parseYmd(k).getDay()] + (days(k, today()) >= 7 ? ' ' + fmtDate(k).slice(0, 5) : '');
 const GRUPS = [['tard', 'Endarrerides'], ['avui', 'Avui'], ['setmana', 'Aquesta setmana'], ['mes', 'Aquest mes'], ['puntual', 'Puntuals']];
 const pendentsAra = () => feinaActual().filter(x => !x.s.done);
 const pendentsAvui = () => pendentsAra().filter(x => x.grup === 'tard' || x.grup === 'avui');
@@ -2294,10 +2304,10 @@ function rutinesPerdudes() {
 
 function taskRows(list, buit = '') {
   if (!list.length) return buit;
-  return `<div class="rows">${list.map(({ t, per, s, grup }) => `<a class="row tk ${s.done ? 'fet' : ''}" href="#tasca-${t.id}${per === 'u' || per === perKey(t) ? '' : '-' + per}">
+  return `<div class="rows">${list.map(({ t, per, s, grup, arr }) => `<a class="row tk ${s.done ? 'fet' : ''}" href="#tasca-${t.id}${per === 'u' || per === perKey(t) ? '' : '-' + per}">
     <span class="tk-n ${s.done ? 'ok' : s.n ? 'mig' : s.tot === 1 ? 'u' : ''}">${s.done ? ic('check') : s.tot > 1 ? `${s.n}/${s.tot}` : ''}</span>
-    <span><span class="t">${esc(t.titol)}</span><div class="m">${[carpDe(t), t.zona, s.qui ? (s.qui === me() ? 'Per a tu' : 'Per a ' + s.qui) : esp() === 'm' ? '' : (esResp(t) ? (quiFa(t) ? 'Ho fa ' + quiFa(t).nom : 'Encara no sabem qui ho fa') : 'Oberta a tothom'), t.tipus === 'puntual' ? (t.limit ? perLabel(t, per) : '') : perLabel(t, per)].filter(Boolean).map(esc).join(' · ')}</div></span>
-    <span class="r">${s.done ? `<span class="tape t-ok">Feta</span>` : grup === 'tard' ? '<span class="tape t-red">Tard</span>' : ['Alta', 'Urgent'].includes(t.urgencia) ? `<span class="tape ${URG_T[t.urgencia]}">${esc(t.urgencia)}</span>` : s.n ? '<span class="tape t-info">A mitges</span>' : ''}</span></a>`).join('')}</div>`;
+    <span><span class="t">${esc(t.titol)}</span><div class="m">${[carpDe(t), t.zona, s.qui ? (s.qui === me() ? 'Per a tu' : 'Per a ' + s.qui) : esp() === 'm' ? '' : (esResp(t) ? (quiFa(t) ? 'Ho fa ' + quiFa(t).nom : 'Encara no sabem qui ho fa') : 'Oberta a tothom'), arr ? 'Ve ' + deDia(arr) : t.tipus === 'puntual' ? (t.limit ? perLabel(t, per) : '') : perLabel(t, per)].filter(Boolean).map(esc).join(' · ')}</div></span>
+    <span class="r">${s.done ? `<span class="tape t-ok">Feta</span>` : grup === 'tard' ? '<span class="tape t-red">Tard</span>' : ['Alta', 'Urgent'].includes(t.urgencia) ? `<span class="tape ${URG_T[t.urgencia]}">${esc(t.urgencia)}</span>` : arr ? '<span class="tape t-red">Endarrerida</span>' : ['Alta', 'Urgent'].includes(t.urgencia) ? `<span class="tape ${URG_T[t.urgencia]}">${esc(t.urgencia)}</span>` : s.n ? '<span class="tape t-info">A mitges</span>' : ''}</span></a>`).join('')}</div>`;
 }
 const areaSel = (k, cur) => !carps().length ? '' : `<select data-tkf="${k}" aria-label="Carpeta"><option value="">Totes les carpetes</option>${carps().map(a => `<option ${cur === a ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select>`;
 
@@ -2551,7 +2561,8 @@ function formTasca(tipus, id, preset = {}) {
       { k: 'zona', l: 'On?', half: true, list: zones, ph: 'Opcional' },
       ...(tipus === 'rutina' ? [{ k: 'freq', l: 'Cada quant?', t: 'radios', opts: () => FREQ.map(f => [f, FREQ_L[f]]) }] : []),
       ...(tipus !== 'plantilla' ? [{ k: 'assignat', l: 'Per a qui?', t: 'select', half: true, opts: () => [['', "Tot l'equip"], ...team().map(n => [n, n === me() ? `${n} (jo)` : n])], hint: "Tot l'equip: la pot agafar qui vulgui." }] : []),
-      ...(tipus === 'puntual' ? [{ k: 'limit', l: 'Data límit', t: 'date', half: true }, { k: 'urgencia', l: 'Urgència', t: 'radios', opts: () => URG }] : []),
+      ...(tipus === 'puntual' ? [{ k: 'limit', l: 'Data límit', t: 'date', half: true }] : []),
+      ...(tipus !== 'plantilla' ? [{ k: 'urgencia', l: 'Prioritat', t: 'radios', opts: () => URG, hint: tipus === 'rutina' ? 'Les tasques es mostren per ordre de prioritat, també les que passen d\'un dia a un altre.' : '' }] : []),
       { k: 'passos', l: 'Checklist (un punt per línia)', t: 'textarea', ph: 'Encendre llums\nRevisar matalassos\nComprovar autoasseguradors', hint: 'Deixa-ho buit si la tasca és una sola cosa.' },
       { k: 'notes', l: 'Explicació', t: 'textarea' }
     ],
@@ -2653,4 +2664,106 @@ Object.assign(ACTIONS, {
   'new-resp': () => formTasca('puntual', null, { area: RESP }),
   'resp-f': b => { state.resp = b.dataset.v; render(); },
   'pe-sp': b => { setEsp(b.dataset.v); render(); }
+});
+
+/* ---------- USUARIS I ACCESSOS ----------
+   Cada persona pot tenir el seu codi personal (full «usuaris»). El responsable
+   n'afegeix, en canvia el rol (monitor o responsable), tria quines carpetes veu
+   i els dona de baixa. Amb el codi d'equip + PIN sempre s'hi pot entrar. */
+const usuaris = () => [...(db.usuaris || [])].sort((a, b) => (a.actiu === false) - (b.actiu === false) || String(a.nom).localeCompare(String(b.nom), 'ca'));
+const US = id => (db.usuaris || []).find(u => u.id === id);
+const nouCodi = (n = 6) => { const a = 'abcdefghjkmnpqrstuvwxyz23456789', r = new Uint32Array(n); crypto.getRandomValues(r); return [...r].map(x => a[x % a.length]).join(''); };
+const srvUsuaris = () => !isRemote() || sync.srv >= 5;
+const enllacCodi = c => `${location.origin}${location.pathname}?${FULL_URL && session?.url === FULL_URL ? '' : session?.url ? `s=${encodeURIComponent(session.url)}&` : ''}c=${encodeURIComponent(c)}`;
+function activitatDe(nom) {
+  const ev = [];
+  db.registres.filter(r => r.per === nom).forEach(r => {
+    const fets = Object.values(r.fet || {}).filter(f => f.v && f.t);
+    if (fets.length) ev.push({ t: fets.map(f => f.t).sort().pop(), i: 'check', tx: `Ha marcat «${r.titol || 'tasca'}»`, h: `tasca-${r.tascaId}` });
+    (r.notes || []).forEach(n => ev.push({ t: n.t, i: 'edit', tx: `Nota a «${r.titol || 'tasca'}»: ${n.tx}`, h: `tasca-${r.tascaId}` }));
+  });
+  db.incidencies.filter(i => i.creatPer === nom).forEach(i => ev.push({ t: i.creat, i: 'alert', tx: `Ha avisat «${i.titol}»`, h: `incidencia-${i.id}` }));
+  db.materials.filter(m => m.creatPer === nom).forEach(m => ev.push({ t: m.creat, i: 'box', tx: `Material: ${m.nom || m.producte || m.concepte || '—'}`, h: 'material' }));
+  db.despeses.filter(d => d.creatPer === nom).forEach(d => ev.push({ t: d.creat, i: 'receipt', tx: `Factura: ${provName(d.proveidorId) || d.concepte || '—'}`, h: 'despeses' }));
+  return ev.filter(e => e.t).sort((a, b) => String(b.t).localeCompare(String(a.t)));
+}
+const rolTape = u => u.actiu === false ? '<span class="tape t-red">De baixa</span>' : u.rol === 'responsable' ? '<span class="tape t-or">Responsable</span>' : '<span class="tape">Monitor</span>';
+const carpTxt = u => u.rol === 'responsable' ? 'Ho veu tot' : (u.carpetes || []).length ? u.carpetes.join(', ') : 'Totes les carpetes';
+VIEWS.usuaris = () => {
+  const l = usuaris(), nomes = db.config.nomesCodisPersonals === true;
+  return `${back('mes', 'Més')}${ph('Usuaris i accessos', 'Cada persona entra amb el seu codi. Si algú deixa l\'equip, dona\'l de baixa i ja no podrà entrar.', btn('new-us', 'Nou usuari', 'or', 'plus'))}
+    ${srvUsuaris() ? '' : `<div class="alerts" style="margin-bottom:18px"><div class="avis"><span class="ai">${ic('alert')}</span><span><b>Falta actualitzar el codi del full de Google</b><span class="x">Els codis personals no funcionaran fins que hi posis la versió 5 del codi.</span></span></div></div>`}
+    ${l.length ? `<div class="rows">${l.map(u => `<a class="row" href="#usuari-${u.id}" style="grid-template-columns:auto minmax(0,1fr) auto"><span class="avatar us ${u.actiu === false ? 'off' : ''}">${esc(initials(u.nom))}</span><span><span class="t">${esc(u.nom)} ${rolTape(u)}</span><div class="m">${esc(carpTxt(u))} · ${u.ultimAcces ? 'Últim accés ' + ago(u.ultimAcces) : 'Encara no ha entrat'}</div></span>${ic('next')}</a>`).join('')}</div>`
+      : emptyBox('Encara no hi ha usuaris', 'Afegeix cada monitor i responsable. L\'app els crea un codi personal per entrar.', btn('new-us', 'Afegir el primer', 'or', 'plus'))}
+    ${isRemote() ? `<section class="sec"><h2>Entrada amb el codi d'equip</h2><div class="sheet pad">
+      <p style="margin-top:0">${nomes ? '<b>Ara només es pot entrar amb codi personal.</b> El codi d\'equip sol ja no serveix. El teu codi d\'equip amb el PIN continua funcionant.' : 'Ara també es pot entrar amb el codi d\'equip comú. Quan tothom tingui el seu codi personal, desactiva-ho perquè només entri qui tu hagis donat d\'alta.'}</p>
+      ${btn('us-nomes', nomes ? 'Tornar a permetre el codi d\'equip' : 'Només codis personals', nomes ? 'line' : 'ink', 'lock')}
+    </div></section>` : ''}`;
+};
+VIEWS.usuari = () => {
+  const u = US(state.param); if (!u) return `${back('usuaris', 'Usuaris')}${emptyBox('No s\'ha trobat', 'Potser s\'ha esborrat.')}`;
+  const ev = activitatDe(u.nom).slice(0, 20), baixa = u.actiu === false;
+  return `${back('usuaris', 'Usuaris')}${ph(`${esc(u.nom)} ${rolTape(u)}`, u.ultimAcces ? `Últim accés ${ago(u.ultimAcces)}` : 'Encara no ha entrat', `${btn('edit-us', 'Editar', 'line', 'edit', `data-id="${u.id}"`)}${btn('us-baixa', baixa ? 'Tornar a donar d\'alta' : 'Donar de baixa', baixa ? 'or' : 'line', baixa ? 'refresh' : 'lock', `data-id="${u.id}"`)}`)}
+    <div class="cols-2e"><section class="sec" style="margin-top:0"><h2>Accés</h2><div class="sheet pad">
+      <p class="small muted" style="margin-top:0">Codi personal</p>
+      <p class="us-codi">${baixa ? '<span class="muted">Desactivat</span>' : esc(u.codi || '—')}</p>
+      ${baixa ? '' : `<div class="big-actions" style="margin-bottom:0">${btn('us-convida', 'Copiar invitació', 'or', 'copy', `data-id="${u.id}"`)}${btn('us-nou-codi', 'Canviar el codi', 'line', 'refresh', `data-id="${u.id}"`)}</div>
+      <p class="tiny" style="margin-bottom:0">La invitació porta l'enllaç i el codi. Envia-la només a ${esc(u.nom)}.</p>`}
+      <h3 style="margin-top:20px">Què veu</h3><p style="margin:0">${esc(carpTxt(u))}</p>
+    </div></section>
+    <section class="sec" style="margin-top:0"><h2>Activitat</h2>
+      ${ev.length ? `<div class="rows">${ev.map(e => `<a class="row" href="#${e.h}" style="grid-template-columns:auto minmax(0,1fr)"><span style="display:grid">${ic(e.i)}</span><span><span class="t">${esc(e.tx)}</span><div class="m">${esc(ago(e.t))}</div></span></a>`).join('')}</div>` : emptyBox('Encara res', 'Aquí sortirà el que faci: tasques marcades, avaries, material i factures.')}
+    </section></div>
+    <p style="margin-top:24px"><button class="btn danger sm" data-act="del-us" data-id="${u.id}">${ic('trash')}Esborrar l'usuari</button></p>`;
+};
+function formUsuari(id) {
+  const u = id ? US(id) : null, cs = areesR(), sel = u?.carpetes || [];
+  openForm({
+    title: u ? 'Editar usuari' : 'Nou usuari',
+    values: { nom: u?.nom || '', rol: u?.rol || 'monitor', codi: u?.codi || nouCodi() },
+    fields: [
+      { k: 'nom', l: 'Nom', req: true, ph: 'Ex.: Marta' },
+      { k: 'rol', l: 'Rol', t: 'radios', opts: () => [['monitor', 'Monitor'], ['responsable', 'Responsable']], hint: 'Responsable: ho veu tot i pot gestionar usuaris, preus i despeses.' },
+      { k: 'codi', l: 'Codi personal', req: true, half: true, hint: 'Almenys 6 caràcters. L\'app en proposa un a l\'atzar.' }
+    ],
+    bottom: `<div class="field" id="usCarpW"><span class="flabel">Quines carpetes de tasques veu?</span><div class="dies" id="usCarps">${cs.map(a => `<label><input type="checkbox" value="${esc(a)}" ${sel.includes(a) ? 'checked' : ''}><span>${esc(a)}</span></label>`).join('')}</div><div class="hint">Si no en marques cap, les veu totes. Sempre veu les tasques que li assignis i les avaries.</div></div>`,
+    onMount: () => { const f = () => { $('#usCarpW').hidden = $('input[name="f_rol"]:checked')?.value === 'responsable'; }; $$('input[name="f_rol"]').forEach(x => x.addEventListener('change', f)); f(); },
+    onSave: v => {
+      const codi = v.codi.replace(/\s+/g, '');
+      if (codi.length < 6) { toast('El codi ha de tenir almenys 6 caràcters'); return false; }
+      if ((db.usuaris || []).some(x => x.id !== u?.id && String(x.codi || '').toLowerCase() === codi.toLowerCase())) { toast('Aquest codi ja el té una altra persona'); return false; }
+      if ((db.usuaris || []).some(x => x.id !== u?.id && norm(x.nom) === norm(v.nom))) { toast('Ja hi ha un usuari amb aquest nom'); return false; }
+      const rec = { ...(u || { id: uid(), actiu: true }), nom: v.nom, rol: v.rol || 'monitor', codi, carpetes: v.rol === 'responsable' ? [] : $$('#usCarps input:checked').map(x => x.value) };
+      put('usuaris', rec); if (!u) go('usuari-' + rec.id); else render(); toast(u ? 'Desat' : 'Usuari creat. Copia-li la invitació.');
+    }
+  });
+}
+
+Object.assign(ACTIONS, {
+  'new-us': () => formUsuari(),
+  'edit-us': (b, id) => formUsuari(id),
+  'us-baixa': async (b, id) => {
+    const u = US(id); if (!u) return;
+    if (u.actiu !== false && session?.jo?.personal && norm(u.nom) === norm(me())) return toast('No et pots donar de baixa a tu mateix');
+    if (u.actiu !== false && !(await askConfirm(`Donar de baixa ${u.nom}? Ja no podrà entrar a l'app. El que ha fet es manté.`))) return;
+    put('usuaris', { ...u, actiu: u.actiu === false }); render(); toast(u.actiu === false ? `${u.nom} torna a tenir accés` : `${u.nom} ja no pot entrar`);
+  },
+  'us-nou-codi': async (b, id) => {
+    const u = US(id); if (!u || !(await askConfirm(`Canviar el codi de ${u.nom}? L'antic deixarà de funcionar i li hauràs d'enviar el nou.`))) return;
+    put('usuaris', { ...u, codi: nouCodi(u.rol === 'responsable' ? 8 : 6) }); render(); toast('Codi canviat');
+  },
+  'us-convida': async (b, id) => {
+    const u = US(id); if (!u) return;
+    const tx = `Hola, ${u.nom}! Aquí tens l'accés a l'app de manteniment de La Panxa del Bou:\n${enllacCodi(u.codi)}\nEl teu codi personal és: ${u.codi}\nÉs només teu, no el comparteixis.`;
+    try { await navigator.clipboard.writeText(tx); toast('Invitació copiada. Enganxa-la al WhatsApp.'); } catch (e) { toast('No s\'ha pogut copiar. Codi: ' + u.codi); }
+  },
+  'del-us': async (b, id) => {
+    const u = US(id); if (!u || !(await askConfirm(`Esborrar l'usuari ${u.nom}? Ja no podrà entrar. El que ha fet es manté. Si només ha deixat l'equip, millor dona'l de baixa.`))) return;
+    const s = snapshot(); del('usuaris', id); go('usuaris'); undoable('Usuari esborrat', s);
+  },
+  'us-nomes': async () => {
+    const on = db.config.nomesCodisPersonals !== true;
+    if (on && !(await askConfirm('Només podran entrar les persones amb codi personal. Qui entri amb el codi d\'equip sense PIN quedarà fora. Continuar?'))) return;
+    setCfg('nomesCodisPersonals', on); render(); toast(on ? 'Ara només s\'entra amb codi personal' : 'El codi d\'equip torna a funcionar');
+  }
 });
