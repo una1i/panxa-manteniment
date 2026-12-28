@@ -739,8 +739,8 @@ function viewConnect() {
       <div class="fields">
         <div class="field"><label for="cName">El teu nom</label><input id="cName" autocomplete="name" placeholder="Ex.: Marta" value="${esc(session?.user || '')}"><div class="hint">Si entres amb un codi personal, no cal: l'app ja sap qui ets.</div></div>
         <div class="field" ${invite.url ? 'hidden' : ''}><label for="cUrl">Adreça del full (URL de l'Apps Script) <span class="req">*</span></label><input id="cUrl" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(invite.url)}"></div>
-        <div class="field half" ${invite.code ? 'hidden' : ''}><label for="cCode">El teu codi <span class="req">*</span></label><input id="cCode" autocomplete="off" value="${esc(invite.code)}"></div>
-        <div class="field ${invite.code ? '' : 'half'}"><label for="cPin">PIN de responsable</label><input id="cPin" type="password" inputmode="numeric" autocomplete="off" placeholder="Només si ets el responsable"><label class="small muted" style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="cRec" style="width:20px;height:20px;accent-color:var(--or)"> Recorda el PIN en aquest dispositiu</label><div class="hint">Deixa-ho sense marcar a l'ordinador de recepció o a qualsevol aparell compartit.</div></div>
+        <div class="field half"><label for="cCode">El teu codi <span class="req">*</span></label><input id="cCode" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" value="${esc(invite.code)}"><div class="hint">El codi personal que t'ha donat el responsable, o el codi d'equip.</div></div>
+        <div class="field half"><label for="cPin">PIN de responsable</label><input id="cPin" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Només si ets el responsable"><label class="small muted" style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="cRec" style="width:20px;height:20px;accent-color:var(--or)"> Recorda el PIN en aquest dispositiu</label><div class="hint">Deixa-ho sense marcar a l'ordinador de recepció o a qualsevol aparell compartit.</div></div>
       </div>
       <p id="cErr" class="small" style="color:var(--bad);min-height:1.2em;margin:10px 0 0"></p>
       <button class="btn or block" type="submit" id="cGo">${ic('user')}Entrar</button>
@@ -1694,7 +1694,7 @@ function pinForm() {
   openForm({
     title: 'Accés de responsable', saveLabel: 'Entrar',
     fields: [{ k: 'pin', l: 'PIN de responsable', req: true }, { k: 'rec', l: 'Recorda el PIN en aquest dispositiu', t: 'checkbox', hint: "Deixa-ho sense marcar a l'ordinador de recepció o a qualsevol aparell compartit." }],
-    onMount: () => { $('#f_pin').type = 'password'; $('#f_pin').inputMode = 'numeric'; },
+    onMount: () => { $('#f_pin').type = 'password'; $('#f_pin').autocapitalize = 'none'; },
     onSave: async v => {
       const r = await api('login', {}, { ...session, pin: v.pin });
       if (!r.ok || r.role !== 'admin') { toast(r.error || 'PIN incorrecte'); return false; }
@@ -2761,7 +2761,7 @@ function formUsuari(id) {
       { k: 'codi', l: 'Codi personal', req: true, half: true, hint: 'Almenys 6 caràcters. L\'app en proposa un a l\'atzar.' }
     ],
     bottom: `<div class="field" id="usCarpW"><span class="flabel">Quines carpetes de tasques veu?</span><div class="dies" id="usCarps">${cs.map(a => `<label><input type="checkbox" value="${esc(a)}" ${sel.includes(a) ? 'checked' : ''}><span>${esc(a)}</span></label>`).join('')}</div><div class="hint">Si no en marques cap, les veu totes. Sempre veu les tasques que li assignis i les avaries.</div></div>`,
-    onMount: () => { const f = () => { $('#usCarpW').hidden = $('input[name="f_rol"]:checked')?.value === 'responsable'; }; $$('input[name="f_rol"]').forEach(x => x.addEventListener('change', f)); f(); },
+    onMount: () => { ['autocapitalize', 'autocorrect'].forEach(a => $('#f_codi').setAttribute(a, a === 'autocapitalize' ? 'none' : 'off')); $('#f_codi').spellcheck = false; const f = () => { $('#usCarpW').hidden = $('input[name="f_rol"]:checked')?.value === 'responsable'; }; $$('input[name="f_rol"]').forEach(x => x.addEventListener('change', f)); f(); },
     onSave: v => {
       const codi = v.codi.replace(/\s+/g, '');
       if (codi.length < 6) { toast('El codi ha de tenir almenys 6 caràcters'); return false; }
